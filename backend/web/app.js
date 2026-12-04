@@ -201,13 +201,10 @@
   const empty = (title, text, action) => '<div class="card empty"><b>' + esc(title) + '</b>' + esc(text) + (action || '') + '</div>';
 
   // ---------- Sign in ----------
-  const CREDIT = '<div class="credit">BCC Scoring APP · designed and built by <b>Milind Patel</b></div>';
-  const CREDIT_CARD = () => '<div class="card credit-card"><div class="row"><div class="logo" style="width:40px;height:40px">' + LOGO + '</div><div><div class="eyebrow">About</div><b>BCC Scoring APP</b><div class="tiny">Designed and built by Milind Patel for the club. Scoring, live scorecards, player ratings and captaincy, all in the browser.</div></div></div></div>';
+  const CREDIT = '<div class="credit">A project by Milind Patel</div>';
   function signInView() {
-    return '<div class="hero"><div class="row"><div class="logo" style="width:52px;height:52px">' + LOGO + '</div><div><div class="eyebrow">A Milind Patel project</div><h2 style="color:#fff">BCC Scoring APP</h2></div></div>' +
-      '<div class="small" style="color:var(--soft-ink)">Score live matches ball by ball, manage players and teams, and share live scorecards from any browser.</div>' +
-      '<div class="maker"><div class="maker-name">Milind Patel</div><div class="maker-role">Creator · designer · developer</div>' +
-      '<div class="maker-tags"><span>Ball-by-ball scoring</span><span>Live scorecards</span><span>Player ratings</span><span>Captaincy analytics</span><span>Win predictor</span></div></div></div>' +
+    return '<div class="hero"><div class="row"><div class="logo" style="width:52px;height:52px">' + LOGO + '</div><div><div class="eyebrow">Club cricket. Connected.</div><h2 style="color:#fff">BCC Scoring APP</h2></div></div>' +
+      '<div class="small" style="color:var(--soft-ink)">Score live matches ball by ball, manage players and teams, and share live scorecards from any browser.</div></div>' +
       (GOOGLE_CLIENT_ID ? '<div class="card"><div class="eyebrow">Club members</div><div id="google-button" style="min-height:44px"></div><div class="tiny">Use the Google account the app owner approved.</div></div>' : '') +
       '<form class="card" data-form id="key-form"><div class="eyebrow">Access key</div><label class="field">Personal access key<input type="password" name="key" autocomplete="current-password" required minlength="20" placeholder="Paste the key from the app owner"></label>' +
       '<label class="check"><input type="checkbox" name="remember" checked> Keep me signed in on this device</label>' +
@@ -790,9 +787,8 @@
     html += notifyCard();
     html += '<div class="card"><div class="eyebrow">Install on your phone</div><div class="tiny">iPhone: open this page in Safari → Share → <b>Add to Home Screen</b>. Android: browser menu → <b>Install app</b>. It opens full screen and keeps working offline; scores sync when you reconnect.</div></div>';
     if (S.role === 'owner') html += keysCard() + membersCard();
-    html += CREDIT_CARD();
     html += '<div class="card"><div class="eyebrow">Privacy</div><div class="tiny">Phone numbers are visible only to the owner and admins. Public score links show names and match stats only. This browser keeps a copy of the club data for offline scoring. Sign out on shared computers.</div></div>';
-    return html;
+    return html + CREDIT;
   }
   function keysCard() {
     const list = ui.keys === null ? '<div class="tiny">Loading…</div>' : ui.keys.length ? '<div class="list">' + ui.keys.map(k => '<div class="item"><div class="grow"><strong>' + esc(k.label) + '</strong><span class="tiny">' + esc(k.role) + ' · created ' + new Date(k.createdAt * 1000).toLocaleDateString() + '</span></div><button class="btn danger small" data-act="revoke-key" data-id="' + esc(k.id) + '">Revoke</button></div>').join('') + '</div>' : '<div class="tiny">No member keys yet.</div>';
