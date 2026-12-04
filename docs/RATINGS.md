@@ -118,15 +118,21 @@ Before changing weights, save representative matches, compare the proposed MVP r
 
 ## Career rating and recent form
 
-Career and recent form also begin at 50. For each completed match, use total MVP impact (including captaincy) and pre-match average opposition career rating. Evidence is 1.8 × balls faced + deliveries bowled + six times recorded fielding chances + 24 for captaining the match. With no evidence, leave career/form unchanged.
+Career and recent form also begin at 50. Each completed match's total impact (including captaincy) is already adjusted for the opposition and conditions, so career is its average over every match the player has played, each match counting equally, shrunk toward 50 by three imaginary average matches:
+
+```
+career = clamp(50 + 1.5 * (sum of match impacts) / (matches played + 3), 0, 100)
+```
+
+On the first nine matches this spreads careers about 44–68 and moves a career about 2.3 points a match on average. Moves shrink as a player's record grows, so one big or poor game can't dominate, and a player with one or two great matches stays below an established player with a strong average. The Players page's "Average impact" sort shows the unshrunk average.
+
+Until December 2026 career was an Elo-style rating (K × confidence × (performance − expected)). That leaned on the last few matches: one big game could move a player about 7 points.
+
+Recent form is the separate, recency-weighted measure. Evidence is 1.8 × balls faced + deliveries bowled + six times recorded fielding chances + 24 for captaining the match. With no evidence, form is unchanged.
 
 ```
 confidence = evidence / (evidence + 24)
 performance = 1 / (1 + exp(-totalMVPImpact / 12))
-careerExpected = 1 / (1 + 10 ** ((opponentCareer - ownCareer) / 40))
-career = clamp(ownCareer + 25 * confidence * (performance - careerExpected), 0, 100)   # K was 10 until December 2026
 alpha = 0.30 * confidence
 form = previousForm * (1 - alpha) + performance * 100 * alpha
-```
-
-With K = 25 a career moves about 2.3 points a match on average (K = 10 moved it 0.9, which kept every player within 47–59 after nine matches). Career moves steadily while the exponentially weighted form measure responds faster to recent performances. Neither is simply a lifetime sum of runs or MVP points. MVP awards count completed-match leaders with positive recorded impact. Profiles display career progression and retain per-match before/after values through deterministic history replay. All players in a match use the same pre-match ratings; update order cannot affect the opposition baseline. Version 1.1 adds career/form calculations to the same cricket-impact model.
+``` MVP awards count completed-match leaders with positive recorded impact. Profiles display career progression and retain per-match before/after values through deterministic history replay. All players in a match use the same pre-match ratings; update order cannot affect the opposition baseline. Version 1.1 adds career/form calculations to the same cricket-impact model.

@@ -1,6 +1,6 @@
 /* Impact and ratings model. The web app is the reference implementation; Boundary/Core/Analytics.swift
  * (the unmaintained iPhone app) still has the earlier model. See docs/RATINGS.md. */
-function freshRatings_() { return { batting: 50, bowling: 50, fielding: 50, captaincy: 50, captained: 0, matches: 0, career: 50, form: 50, mvpAwards: 0 }; }
+function freshRatings_() { return { batting: 50, bowling: 50, fielding: 50, captaincy: 50, captained: 0, matches: 0, career: 50, impactTotal: 0, form: 50, mvpAwards: 0 }; }
 function expected_(own, opponent) { return 1 / (1 + Math.pow(10, (opponent - own) / 40)); }
 // Evidence weight of one ball faced relative to one ball bowled. In the club's first nine matches a typical innings
 // was 8 balls and a typical spell 15, so a ball faced counts 15/8 ≈ 1.8: a typical innings and a typical spell then
@@ -9,9 +9,11 @@ const BAT_EVIDENCE_ = 1.8;
 const BRILLIANT_HELD_ = 0.35;   // how often a chance the scorer calls brilliant is held
 // Captaining a match is evidence like facing or bowling 24 balls (a full 4-over spell): the captain makes decisions for the whole fielding innings.
 const CAPTAIN_EVIDENCE_ = 24;
-// How far one match can move the career rating (Elo K): K × confidence × (performance − expected). 25 moves a
-// typical career about 2.3 points a match (10 did 0.9, which kept everyone within 47–59 after nine matches).
-const CAREER_K_ = 25;
+// Career rating = 50 + CAREER_SCALE_ × average match impact, where the average counts every match played equally and
+// is shrunk toward 50 by CAREER_PRIOR_ imaginary average (zero-impact) matches: 50 + 1.5 × total ÷ (matches + 3).
+// So one big game can't top the table, and moves get smaller as a player's record grows. (Recent form is `form`.)
+// On the first nine matches this spreads careers about 44–68.
+const CAREER_SCALE_ = 1.5, CAREER_PRIOR_ = 3;
 function ratingUpdate_(own, opponent, impact, exposure, scale) {
   if (!exposure) return own;
   const actual = 1 / (1 + Math.exp(-impact / scale));
@@ -42,10 +44,10 @@ function season_(state) {
         after.captaincy = ratingUpdate_(before.captaincy === undefined ? 50 : before.captaincy, opponent, i.captaincy, CAPTAIN_EVIDENCE_, 8);
         after.captained = (before.captained || 0) + 1;
       }
-      const opposition=(m.teamAPlayers.includes(i.id)?m.teamBPlayers:m.teamAPlayers);
-      const opponentCareer=opposition.length?opposition.reduce((n,id)=>n+(beforeMatch[id]||freshRatings_()).career,0)/opposition.length:50;
+      after.impactTotal = (before.impactTotal || 0) + (i.total || 0);
+      after.career = Math.min(100, Math.max(0, 50 + CAREER_SCALE_ * after.impactTotal / (after.matches + CAREER_PRIOR_)));
       const evidence=i.ballsFaced*BAT_EVIDENCE_+i.ballsBowled+i.fieldingChances*6+(captainSide?CAPTAIN_EVIDENCE_:0);
-      if(evidence){const confidence=evidence/(evidence+24),performance=1/(1+Math.exp(-i.total/12));after.career=Math.min(100,Math.max(0,before.career+CAREER_K_*confidence*(performance-expected_(before.career,opponentCareer))));const alpha=0.30*confidence;after.form=before.form*(1-alpha)+performance*100*alpha;}
+      if(evidence){const confidence=evidence/(evidence+24),performance=1/(1+Math.exp(-i.total/12));const alpha=0.30*confidence;after.form=before.form*(1-alpha)+performance*100*alpha;}
       if(impacts[0]?.id===i.id&&impacts[0].total>0)after.mvpAwards++;
       ratings[i.id] = after; changes.push({ id: i.id, before: before, after: after });
     });
@@ -90,7 +92,7 @@ function winModel_(match) {
 }
 // Pre-match chance that team A wins, from both XIs' average career ratings before the match. A whole XI's average sits
 // much closer to 50 than individual careers do, so the scale is sharp: a 2-point gap in average career is about 56–44,
-// 4 points about 61–39, 8 points about 72–28; capped at 90–10. (Tuned with CAREER_K_: if careers move further, widen this.)
+// 4 points about 61–39, 8 points about 72–28; capped at 90–10. (Tuned with the career spread from CAREER_SCALE_: if careers spread further, widen this.)
 const TEAM_STRENGTH_SCALE_ = 20;
 function teamStrength_(ids, ratings) { return ids.length ? ids.reduce((n, id) => n + ((ratings || {})[id] || freshRatings_()).career, 0) / ids.length : 50; }
 function preMatchChance_(match, ratings) {
