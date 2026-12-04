@@ -39,3 +39,13 @@ test('Google roles update immediately; disabled users, sign-out and deletion rev
   assert.equal(env.DB.sql.prepare('SELECT COUNT(*) AS n FROM google_members WHERE email = ?').get('admin@gmail.com').n,0);
   await assert.rejects(()=>handleAPI({action:'state',key:deletion.key},env),e=>e.bccCode==='UNAUTHORIZED');
 });
+test('Google sessions renew while used and expire only after 30 idle days',async()=>{
+  const {establishGoogleSession}=await import('../worker/index.mjs'),env=await environment();env.OWNER_EMAIL='owner@gmail.com';await writeState(env.DB,clone(fixture),0);
+  await handleAPI({action:'saveMember',key:env.key,email:'player@gmail.com',role:'player'},env);
+  const member=await establishGoogleSession({sub:'121',email:'player@gmail.com'},env),day=86400,now=()=>Date.now()/1000,expiry=()=>env.DB.sql.prepare('SELECT expires_at AS e FROM google_sessions').get().e;
+  env.DB.sql.prepare('UPDATE google_sessions SET expires_at = ?').run(now()+2*day);
+  assert.equal((await handleAPI({action:'state',key:member.key},env)).ok,true);
+  assert.ok(expiry()>now()+29.9*day,'a used session is pushed back to 30 days');
+  env.DB.sql.prepare('UPDATE google_sessions SET expires_at = ?').run(now()-1);
+  await assert.rejects(handleAPI({action:'state',key:member.key},env),/expired/);
+});

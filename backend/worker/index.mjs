@@ -27,6 +27,8 @@ export async function writeState(db,state,expectedRevision) {
   if(!result[0].meta.changes)fail_('Another device saved first. Export your local score and reload the server copy.','CONFLICT');
   return expectedRevision+1;
 }
+// A Google sign-in stays valid while it is used: it expires only after SESSION_DAYS_ days without opening the app.
+const SESSION_DAYS_=30;
 async function authenticate(env,key){
   if(typeof key!=='string'||key.length<20||key.length>200)fail_('Enter a valid access key.','UNAUTHORIZED');
   if(!env.OWNER_KEY_HASH)throw new Error('Set OWNER_KEY_HASH before connecting.');
@@ -34,8 +36,11 @@ async function authenticate(env,key){
   if(constantEqual_(digest,env.OWNER_KEY_HASH))return {role:'owner'};
   const found=await env.DB.prepare('SELECT role FROM access_keys WHERE hash = ? AND revoked = 0').bind(digest).first();
   if(found)return {role:found.role};
-  const member=await env.DB.prepare('SELECT m.id, m.email, m.role FROM google_sessions s JOIN google_members m ON m.id = s.member_id WHERE s.hash = ? AND s.expires_at > ? AND m.disabled = 0').bind(digest,Date.now()/1000).first();
-  if(!member)fail_('Access key or sign-in session is invalid, expired, or revoked.','UNAUTHORIZED');return {role:member.role,email:member.email,memberID:member.id,sessionHash:digest};
+  const now=Date.now()/1000,member=await env.DB.prepare('SELECT m.id, m.email, m.role, s.expires_at AS expiresAt FROM google_sessions s JOIN google_members m ON m.id = s.member_id WHERE s.hash = ? AND s.expires_at > ? AND m.disabled = 0').bind(digest,now).first();
+  if(!member)fail_('Access key or sign-in session is invalid, expired, or revoked.','UNAUTHORIZED');
+  // Rolling session: using the app pushes the expiry back to a full SESSION_DAYS_ (written at most once a day per device).
+  if(member.expiresAt-now<(SESSION_DAYS_-1)*86400)await env.DB.prepare('UPDATE google_sessions SET expires_at = ? WHERE hash = ?').bind(now+SESSION_DAYS_*86400,digest).run();
+  return {role:member.role,email:member.email,memberID:member.id,sessionHash:digest};
 }
 function checkScorer(state,old){
   const safe=old.players.map(p=>({...p,phone:''}));
@@ -128,7 +133,7 @@ export async function establishGoogleSession(identity,env){
   if(member.google_sub&&member.google_sub!==identity.sub)fail_('This invitation belongs to a different Google account.','FORBIDDEN');
   await env.DB.prepare('UPDATE google_members SET google_sub = ?, email = ? WHERE id = ?').bind(identity.sub,identity.email,member.id).run();
   const key=secret(),now=Date.now()/1000;
-  await env.DB.batch([env.DB.prepare('DELETE FROM google_sessions WHERE expires_at <= ?').bind(now),env.DB.prepare('INSERT INTO google_sessions (hash,member_id,expires_at) VALUES (?,?,?)').bind(await hash(key),member.id,now+30*86400)]);
+  await env.DB.batch([env.DB.prepare('DELETE FROM google_sessions WHERE expires_at <= ?').bind(now),env.DB.prepare('INSERT INTO google_sessions (hash,member_id,expires_at) VALUES (?,?,?)').bind(await hash(key),member.id,now+SESSION_DAYS_*86400)]);
   return {ok:true,key,role:member.role,accountEmail:identity.email};
 }
 export async function publicPayload(db,id,token){

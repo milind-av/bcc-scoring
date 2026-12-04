@@ -33,7 +33,7 @@ Google must be authoritative for the email: Gmail or a verified Google Workspace
 
 ## Identity and session protections
 
-The Worker verifies Google’s RS256 signature with Google’s rotating public keys, audience, issuer, expiry, issue time, authorized party when present, subject and verified email. It does not use the debugging-only tokeninfo endpoint. Google ID tokens are exchanged over HTTPS for a random 30-day session token. Only the session hash, membership link and expiry are stored. Google ID/access/refresh tokens are not stored in D1.
+The Worker verifies Google’s RS256 signature with Google’s rotating public keys, audience, issuer, expiry, issue time, authorized party when present, subject and verified email. It does not use the debugging-only tokeninfo endpoint. Google ID tokens are exchanged over HTTPS for a random session token. The session renews to a full 30 days whenever the app is used, so members stay signed in and are signed out only after 30 days without opening it. Only the session hash, membership link and expiry are stored. Google ID/access/refresh tokens are not stored in D1.
 
 Every authenticated request resolves the member’s current role and disabled state. Disabling/removing a member revokes their sessions. Sign out revokes the current server session when online and clears the device’s credentials/cached club. If offline, local sign-out still completes; the unreachable server session expires or can be revoked by the owner. Signing in on one device does not require sharing a personal key.
 
