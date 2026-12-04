@@ -5,7 +5,7 @@ import GoogleSignInSwift
 
 struct SettingsView: View {
     @EnvironmentObject private var store: AppStore
-    @State private var endpoint = (Bundle.main.object(forInfoDictionaryKey: "HCCBackendURL") as? String) ?? ""
+    @State private var endpoint = (Bundle.main.object(forInfoDictionaryKey: "BCCBackendURL") as? String) ?? ""
     @State private var key = ""
     @State private var keepLocal = true
     @State private var connecting = false
@@ -19,8 +19,8 @@ struct SettingsView: View {
             Form {
                 Section {
                     HStack(spacing: 14) {
-                        Image("HCCMark").resizable().scaledToFit().frame(width: 52, height: 52).background(Palette.deep).clipShape(RoundedRectangle(cornerRadius: 14))
-                        VStack(alignment: .leading, spacing: 4) { Text("HCC Scoring APP").font(.title3.bold()); Text("Your club. Every ball.").font(.subheadline).foregroundStyle(.secondary) }
+                        Image("BCCMark").resizable().scaledToFit().frame(width: 52, height: 52).background(Palette.deep).clipShape(RoundedRectangle(cornerRadius: 14))
+                        VStack(alignment: .leading, spacing: 4) { Text("BCC Scoring APP").font(.title3.bold()); Text("Your club. Every ball.").font(.subheadline).foregroundStyle(.secondary) }
                     }.padding(.vertical, 8)
                     if let email = store.accountEmail { LabeledContent("Signed in", value: email) }
                     LabeledContent("Access", value: store.isConnected ? store.role.title : "Local owner")
@@ -119,7 +119,7 @@ struct AccessKeysView: View {
             if !createdKey.isEmpty {
                 Section("New key · copy it now") {
                     Text(createdKey).font(.caption.monospaced()).textSelection(.enabled)
-                    ShareLink(item: "HCC Scoring APP\nServer: \(store.endpoint)\nAccess key: \(createdKey)") { Label("Share connection details", systemImage: "square.and.arrow.up") }
+                    ShareLink(item: "BCC Scoring APP\nServer: \(store.endpoint)\nAccess key: \(createdKey)") { Label("Share connection details", systemImage: "square.and.arrow.up") }
                     Text("This key is only shown once. Anyone holding it has its assigned permissions.").font(.caption).foregroundStyle(.secondary)
                     Button("I’ve saved it") { createdKey = "" }
                 }

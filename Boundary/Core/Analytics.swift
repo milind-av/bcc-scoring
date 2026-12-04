@@ -59,7 +59,7 @@ public struct SeasonAnalysis: Sendable {
     public var matches: [String: MatchAnalysis]
 }
 
-/// HCC Impact v1. Deliberately transparent, recomputed from completed matches in date/id order.
+/// BCC Impact v1. Deliberately transparent, recomputed from completed matches in date/id order.
 /// Not a prediction of innate ability: these are small-club, evidence-weighted form ratings.
 public enum RatingEngine {
     public static func season(_ state: ClubState) -> SeasonAnalysis {

@@ -1,11 +1,11 @@
-const HCC = { maxPlayers: 500, maxTeams: 80, maxMatches: 300, maxBytes: 4000000, chunk: 35000 };
+const BCC = { maxPlayers: 500, maxTeams: 80, maxMatches: 300, maxBytes: 4000000, chunk: 35000 };
 function validateState_(s) {
   const check = (condition, message) => { if (!condition) fail_(message, 'INVALID'); };
   const text = (v, max) => typeof v === 'string' && v.length <= max;
   const integer = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
   const unique = arr => new Set(arr).size === arr.length;
   check(s && Array.isArray(s.players) && Array.isArray(s.teams) && Array.isArray(s.matches), 'Invalid club data.');
-  check(s.players.length <= HCC.maxPlayers && s.teams.length <= HCC.maxTeams && s.matches.length <= HCC.maxMatches, 'Club limits exceeded.');
+  check(s.players.length <= BCC.maxPlayers && s.teams.length <= BCC.maxTeams && s.matches.length <= BCC.maxMatches, 'Club limits exceeded.');
   for (const list of [s.players, s.teams, s.matches]) check(list.every(x => x && validID_(x.id)) && unique(list.map(x => x.id)), 'Invalid or duplicate IDs.');
   const players = new Set(s.players.map(p => p.id)), teams = new Set(s.teams.map(t => t.id));
   s.players.forEach(p => check(text(p.name, 100) && p.name.trim() && text(p.phone, 50) && text(p.specialty, 50) && (p.regular === undefined || p.regular === null || typeof p.regular === 'boolean') && (p.invitee === undefined || p.invitee === null || typeof p.invitee === 'boolean'), 'Invalid player.'));
@@ -106,7 +106,7 @@ function forRole_(state, role) {
 function constantEqual_(a, b) { if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false; let diff = 0; for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i); return diff === 0; }
 function validID_(v) { return typeof v === 'string' && /^[A-Za-z0-9-]{1,100}$/.test(v); }
 function validToken_(v) { return typeof v === 'string' && /^[A-Za-z0-9-]{40,100}$/.test(v); }
-function fail_(message, code) { const e = new Error(message); e.hccCode = code; throw e; }
+function fail_(message, code) { const e = new Error(message); e.bccCode = code; throw e; }
 /* Impact and ratings model. The web app is the reference implementation; Boundary/Core/Analytics.swift
  * (the unmaintained iPhone app) still has the earlier model. See docs/RATINGS.md. */
 function freshRatings_() { return { batting: 50, bowling: 50, fielding: 50, captaincy: 50, captained: 0, matches: 0, career: 50, form: 50, mvpAwards: 0 }; }

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Imports an old match from CricHeroes pages the user saved themselves (CricHeroes blocks automated
 // fetching). Each innings' commentary page is replayed ball by ball through the web app's own scoring
-// engine, so the result is an ordinary HCC match: same strike, free-hit and validation rules as live
+// engine, so the result is an ordinary BCC match: same strike, free-hit and validation rules as live
 // scoring. The result is checked against the scorecard figures in the match config before anything is saved.
 //
 //   node scripts/import-cricheroes.cjs "docs/Old Matches/match 1.json"          # dry run: summary + checks
@@ -200,7 +200,7 @@ function buildMatch(cfg, state, dir) {
       if (d.wicket) {
         input.wicket = d.wicket; input.dismissedPlayerID = id(d.out);
         const kind = { caught: 'catchTaken', runOut: 'runOut', stumped: 'stumping' }[d.wicket];
-        // HCC squads can be bigger than 11 with unlimited substitutes, so a "sub" fielder from the fielding squad gets the credit.
+        // BCC squads can be bigger than 11 with unlimited substitutes, so a "sub" fielder from the fielding squad gets the credit.
         // Only a fielder lent by the batting side (not in the fielding squad) goes without: the wicket stands, nobody is credited.
         const fielder = d.fielder && byName[fix(d.fielder).toLowerCase()];
         if (kind && d.fielder && !bowlSquad.includes(fielder)) notes.push(bat + ' ball ' + d.ball + ': ' + d.wicket + ' by ' + fix(d.fielder) + ', a substitute lent by the batting side (no fielding credit)');
@@ -272,8 +272,8 @@ function verify(cfg, m, state, parsed) {
 // ---------- Live club ----------
 function env() { return Object.fromEntries(fs.readFileSync(root + '/.env', 'utf8').split('\n').filter(l => l.includes('=') && !l.startsWith('#')).map(l => { const k = l.indexOf('='); return [l.slice(0, k).trim(), l.slice(k + 1).trim().replace(/^"|"$/g, '')]; })); }
 async function api(body) {
-  const e = env(), url = e.HCC_API_URL.replace(/\/$/, '').replace(/(?<!\/api)$/, '/api');
-  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: e.HCC_OWNER_KEY, ...body }) });
+  const e = env(), url = e.BCC_API_URL.replace(/\/$/, '').replace(/(?<!\/api)$/, '/api');
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: e.BCC_OWNER_KEY, ...body }) });
   return r.json();
 }
 
@@ -295,7 +295,7 @@ if (require.main !== module) { module.exports = { pageLines, parseCommentary }; 
   console.log(cfg.title + ' · ' + new Date(m.date * 1000).toDateString());
   m.innings.forEach(i => console.log('  ' + state.teams.find(t => t.id === i.battingTeamID).name + ' ' + E.runs(i) + '/' + E.wickets(i) + ' (' + E.overs(E.legalBalls(i)) + ' ov, ' + i.events.length + ' deliveries)'));
   const res = E.result(m, tid => state.teams.find(t => t.id === tid).name); console.log('  ' + res);
-  // A different wicket margin with the same winner only means the squads differ in size: HCC squads can be bigger than 11,
+  // A different wicket margin with the same winner only means the squads differ in size: BCC squads can be bigger than 11,
   // and the commentary can't show players who neither batted, bowled nor fielded.
   const marg = x => /^(.+) won by \d+ wickets?$/.exec(x || '');
   if (cfg.result && cfg.result !== res) {

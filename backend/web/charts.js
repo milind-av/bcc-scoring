@@ -1,7 +1,7 @@
 /* Match charts for the scoring app and the public live-score page: win %, run worm, Manhattan and phases.
  * One copy of the code for both. Each page passes a context with its own lookups:
  * { team(id) -> {name, shortName, color}, teamName(id), name(playerID), winCurve(match) }. */
-const HCCCharts = (() => {
+const BCCCharts = (() => {
   let ctx;
   const esc = v => String(v === undefined || v === null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = (n, d) => Number.isFinite(n) ? n.toFixed(d) : '–';
@@ -231,4 +231,4 @@ const HCCCharts = (() => {
   }
   return { view, career: careerCard, hover: wormHover };
 })();
-if (typeof module !== 'undefined') module.exports = HCCCharts;
+if (typeof module !== 'undefined') module.exports = BCCCharts;

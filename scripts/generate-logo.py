@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HCC's code-native vector identity, with matching PNG/app-icon exports."""
+"""BCC's code-native vector identity, with matching PNG/app-icon exports."""
 from pathlib import Path
 from PIL import Image, ImageDraw
 root=Path(__file__).resolve().parent.parent
@@ -16,10 +16,10 @@ def mark(color,ball):
  </g><circle cx="722" cy="264" r="64" fill="{ball}"/>
  <path d="M692 209 Q670 264 708 323 M717 202 Q694 259 733 327" fill="none" stroke="{pine}" stroke-width="6" stroke-linecap="round"/>'''
 def svg(body,background=''):
- return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-labelledby="title"><title id="title">HCC — grounded in cricket</title>'+background+body+'</svg>\n'
-(root/'HCC-Logo.svg').write_text(svg(mark(pine,lime)))
-(root/'HCC-AppIcon.svg').write_text(svg(mark(lime,lime),f'<rect width="1024" height="1024" fill="{pine}"/>'))
-(root/'HCC-Logo-Reversed.svg').write_text(svg(mark(lime,lime)))
+ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-labelledby="title"><title id="title">BCC — grounded in cricket</title>'+background+body+'</svg>\n'
+(root/'BCC-Logo.svg').write_text(svg(mark(pine,lime)))
+(root/'BCC-AppIcon.svg').write_text(svg(mark(lime,lime),f'<rect width="1024" height="1024" fill="{pine}"/>'))
+(root/'BCC-Logo-Reversed.svg').write_text(svg(mark(lime,lime)))
 # Render this same geometric design at 4× before exporting crisp small-size icons.
 def raster(size,background,foreground):
  scale=4;im=Image.new('RGBA',(1024*scale,1024*scale),background);d=ImageDraw.Draw(im)
@@ -33,10 +33,10 @@ def raster(size,background,foreground):
    t=i/60;points.append(((1-t)**2*a[0]*scale+2*(1-t)*t*b[0]*scale+t*t*c[0]*scale,(1-t)**2*a[1]*scale+2*(1-t)*t*b[1]*scale+t*t*c[1]*scale))
   d.line(points,fill=pine,width=6*scale,joint='curve')
  return im.resize((size,size),Image.Resampling.LANCZOS)
-raster(2048,(0,0,0,0),pine).save(root/'HCC-Logo.png')
-icon=raster(1024,pine,lime).convert('RGB');icon.save(root/'HCC-AppIcon.png')
+raster(2048,(0,0,0,0),pine).save(root/'BCC-Logo.png')
+icon=raster(1024,pine,lime).convert('RGB');icon.save(root/'BCC-AppIcon.png')
 icon.save(root/'Boundary/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png')
-assets=root/'Boundary/Resources/Assets.xcassets/HCCMark.imageset';assets.mkdir(exist_ok=True)
-(assets/'HCCMark.svg').write_text(svg(mark(lime,lime)))
-(assets/'Contents.json').write_text('{"images":[{"filename":"HCCMark.svg","idiom":"universal"}],"info":{"author":"xcode","version":1},"properties":{"preserves-vector-representation":true}}\n')
+assets=root/'Boundary/Resources/Assets.xcassets/BCCMark.imageset';assets.mkdir(exist_ok=True)
+(assets/'BCCMark.svg').write_text(svg(mark(lime,lime)))
+(assets/'Contents.json').write_text('{"images":[{"filename":"BCCMark.svg","idiom":"universal"}],"info":{"author":"xcode","version":1},"properties":{"preserves-vector-representation":true}}\n')
 print('Created root SVG/PNG logo exports and the native app icon.')

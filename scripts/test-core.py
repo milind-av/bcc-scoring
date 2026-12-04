@@ -29,8 +29,8 @@ for name, throwing in methods:
     if throwing: runner += ' catch { fail("' + name + ': \\(error)", #filePath, #line) }'
     runner += '\n'
 runner += f'print("{len(methods)} scoring/analytics cases, \\(failures) failures")\nexit(failures == 0 ? 0 : 1)\n'
-with tempfile.TemporaryDirectory(prefix='hcc-core-tests-') as temp:
+with tempfile.TemporaryDirectory(prefix='bcc-core-tests-') as temp:
     main = Path(temp) / 'main.swift'; main.write_text('import Foundation\n' + shim + source + runner)
-    env = dict(os.environ, CLANG_MODULE_CACHE_PATH='/tmp/hcc-module-cache')
-    subprocess.run(['swiftc', '-module-cache-path', '/tmp/hcc-module-cache', '-o', temp+'/tests', *map(str, sorted((root/'Boundary/Core').glob('*.swift'))), str(main)], check=True, cwd=root, env=env)
+    env = dict(os.environ, CLANG_MODULE_CACHE_PATH='/tmp/bcc-module-cache')
+    subprocess.run(['swiftc', '-module-cache-path', '/tmp/bcc-module-cache', '-o', temp+'/tests', *map(str, sorted((root/'Boundary/Core').glob('*.swift'))), str(main)], check=True, cwd=root, env=env)
     subprocess.run([temp+'/tests'], check=True, cwd=root)

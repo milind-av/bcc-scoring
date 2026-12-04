@@ -82,7 +82,7 @@ final class AppStore: ObservableObject {
         guard canManage else { return }
         commit { state in
             guard let index = state.players.firstIndex(where: { $0.id == playerID }) else { return }
-            state.players[index].name = "Former HCC player"; state.players[index].phone = ""; state.players[index].specialty = "Former player"
+            state.players[index].name = "Former BCC player"; state.players[index].phone = ""; state.players[index].specialty = "Former player"
         }
     }
     func rotateShareLink(matchID: String) {

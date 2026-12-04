@@ -63,7 +63,7 @@ export async function handleAPI(body,env,ctx){
     if(!validSubscription(body.subscription,env))fail_('This browser gave an invalid notification subscription.','INVALID');
     const s=body.subscription,prefs=JSON.stringify(cleanPrefs(body.prefs));
     await env.DB.prepare('INSERT INTO push_subscriptions (endpoint,p256dh,auth,prefs,member,updated_at) VALUES (?,?,?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET p256dh=excluded.p256dh, auth=excluded.auth, prefs=excluded.prefs, member=excluded.member, updated_at=excluded.updated_at').bind(s.endpoint,s.keys.p256dh,s.keys.auth,prefs,auth.memberID||role,Date.now()/1000).run();
-    if(body.test){const r=await sendPush(env,{endpoint:s.endpoint,p256dh:s.keys.p256dh,auth:s.keys.auth},{kind:'results',title:'HCC notifications are on 🏏',body:'You will get live scores, wickets and results here.',tag:'hcc-test',url:'/app/',ttl:600});return {ok:true,test:r};}
+    if(body.test){const r=await sendPush(env,{endpoint:s.endpoint,p256dh:s.keys.p256dh,auth:s.keys.auth},{kind:'results',title:'BCC notifications are on 🏏',body:'You will get live scores, wickets and results here.',tag:'bcc-test',url:'/app/',ttl:600});return {ok:true,test:r};}
     return {ok:true};
   }
   if(body.action==='pushUnsubscribe'){
@@ -169,5 +169,5 @@ export default {async fetch(request,env,ctx){
       return json(await handleAPI(JSON.parse(raw),env,ctx));
     }
     return json({ok:false,error:'Not found.',code:'NOT_FOUND'},404);
-  }catch(e){const known=Boolean(e.hccCode);return json({ok:false,error:known?e.message:'Server error. Check your database setup and try again.',code:e.hccCode||'SERVER'},url.pathname==='/public'?404:200);}
+  }catch(e){const known=Boolean(e.bccCode);return json({ok:false,error:known?e.message:'Server error. Check your database setup and try again.',code:e.bccCode||'SERVER'},url.pathname==='/public'?404:200);}
 }};

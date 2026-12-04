@@ -1,14 +1,14 @@
-/* HCC Scoring web app. Talks to the same /api as the iPhone app: same keys, roles, revisions and data format.
+/* BCC Scoring web app. Talks to the same /api as the iPhone app: same keys, roles, revisions and data format.
  * Every change is applied to a local copy first (saved in this browser), then sent with an optimistic revision check. */
 (function () {
   'use strict';
-  const E = HCCEngine;
+  const E = BCCEngine;
   const $ = id => document.getElementById(id);
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clone = v => JSON.parse(JSON.stringify(v));
-  const STORE = 'hcc.web.v1', KEYSTORE = 'hcc.web.key';
+  const STORE = 'bcc.web.v1', KEYSTORE = 'bcc.web.key';
   const SPECIALTIES = ['Batter', 'Bowler', 'All-rounder', 'Wicketkeeper'];
-  const GOOGLE_CLIENT_ID = (document.querySelector('meta[name="hcc-google-client-id"]') || {}).content || '';
+  const GOOGLE_CLIENT_ID = (document.querySelector('meta[name="bcc-google-client-id"]') || {}).content || '';
   const LOGO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" aria-hidden="true"><g fill="#D5F478"><rect x="280" y="300" width="172" height="38" rx="19"/><rect x="476" y="300" width="172" height="38" rx="19"/><rect x="300" y="360" width="48" height="330" rx="24"/><rect x="440" y="360" width="48" height="330" rx="24"/><rect x="580" y="360" width="48" height="330" rx="24"/><rect x="230" y="724" width="564" height="32" rx="16"/></g><circle cx="722" cy="264" r="64" fill="#D5F478"/><path d="M692 209 Q670 264 708 323 M717 202 Q694 259 733 327" fill="none" stroke="#103C32" stroke-width="6" stroke-linecap="round"/></svg>';
 
   // ---------- Local state ----------
@@ -133,7 +133,7 @@
   function exportBackup(tag) {
     const blob = new Blob([JSON.stringify(S.state, null, 2)], { type: 'application/json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-    a.download = 'HCC-' + (tag || 'backup') + '-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.json';
+    a.download = 'BCC-' + (tag || 'backup') + '-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.json';
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
   function shareURL(m) {
@@ -165,13 +165,13 @@
   function renderTop() {
     const r = route(), nested = key && ['m', 'p', 'new', 'edit-player', 'edit-team'].includes(r.name);
     const titles = { matches: 'Matches', players: 'Players', teams: 'Teams', club: 'Club', new: 'New match', 'edit-player': r.id ? 'Edit player' : 'New player', 'edit-team': r.id ? 'Edit team' : 'New team' };
-    let title = titles[r.name] || 'HCC Scoring';
+    let title = titles[r.name] || 'BCC Scoring';
     if (r.name === 'm' && match(r.id)) title = match(r.id).title;
     if (r.name === 'p' && player(r.id)) title = player(r.id).name;
     const back = { m: '#/', new: '#/', p: '#/players', 'edit-player': r.id ? '#/p/' + r.id : '#/players', 'edit-team': '#/teams' }[r.name];
     const [label, tone] = syncLabel();
     $('top').innerHTML = (nested ? '<a class="back" href="' + back + '">‹ Back</a>' : '<div class="logo">' + LOGO + '</div>') +
-      '<h1>' + esc(key ? title : 'HCC Scoring APP') + '</h1>' +
+      '<h1>' + esc(key ? title : 'BCC Scoring APP') + '</h1>' +
       (key ? '<button class="sync ' + tone + '" data-act="sync-status"><i></i>' + esc(label) + '</button>' : '');
   }
   function renderTabs() {
@@ -201,11 +201,13 @@
   const empty = (title, text, action) => '<div class="card empty"><b>' + esc(title) + '</b>' + esc(text) + (action || '') + '</div>';
 
   // ---------- Sign in ----------
-  const CREDIT = '<div class="credit">HCC Scoring APP · designed and built by <b>Milind Patel</b></div>';
-  const CREDIT_CARD = () => '<div class="card credit-card"><div class="row"><div class="logo" style="width:40px;height:40px">' + LOGO + '</div><div><div class="eyebrow">About</div><b>HCC Scoring APP</b><div class="tiny">Designed and built by Milind Patel for the club. Scoring, live scorecards, player ratings and captaincy, all in the browser.</div></div></div></div>';
+  const CREDIT = '<div class="credit">BCC Scoring APP · designed and built by <b>Milind Patel</b></div>';
+  const CREDIT_CARD = () => '<div class="card credit-card"><div class="row"><div class="logo" style="width:40px;height:40px">' + LOGO + '</div><div><div class="eyebrow">About</div><b>BCC Scoring APP</b><div class="tiny">Designed and built by Milind Patel for the club. Scoring, live scorecards, player ratings and captaincy, all in the browser.</div></div></div></div>';
   function signInView() {
-    return '<div class="hero"><div class="row"><div class="logo" style="width:52px;height:52px">' + LOGO + '</div><div><div class="eyebrow">Club cricket. Connected.</div><h2 style="color:#fff">HCC Scoring APP</h2></div></div>' +
-      '<div class="small" style="color:var(--soft-ink)">Score live matches, manage players and teams, and share scorecards from any browser. Everything syncs with the iPhone app.</div></div>' +
+    return '<div class="hero"><div class="row"><div class="logo" style="width:52px;height:52px">' + LOGO + '</div><div><div class="eyebrow">A Milind Patel project</div><h2 style="color:#fff">BCC Scoring APP</h2></div></div>' +
+      '<div class="small" style="color:var(--soft-ink)">Score live matches ball by ball, manage players and teams, and share live scorecards from any browser.</div>' +
+      '<div class="maker"><div class="maker-name">Milind Patel</div><div class="maker-role">Creator · designer · developer</div>' +
+      '<div class="maker-tags"><span>Ball-by-ball scoring</span><span>Live scorecards</span><span>Player ratings</span><span>Captaincy analytics</span><span>Win predictor</span></div></div></div>' +
       (GOOGLE_CLIENT_ID ? '<div class="card"><div class="eyebrow">Club members</div><div id="google-button" style="min-height:44px"></div><div class="tiny">Use the Google account the app owner approved.</div></div>' : '') +
       '<form class="card" data-form id="key-form"><div class="eyebrow">Access key</div><label class="field">Personal access key<input type="password" name="key" autocomplete="current-password" required minlength="20" placeholder="Paste the key from the app owner"></label>' +
       '<label class="check"><input type="checkbox" name="remember" checked> Keep me signed in on this device</label>' +
@@ -368,7 +370,7 @@
     return '<div class="card"><div class="eyebrow">End-of-over comparison</div><table><tr><th></th>' + m.innings.map(i => '<th>' + esc((team(i.battingTeamID) || {}).shortName || teamName(i.battingTeamID)) + '</th>').join('') + '</tr>' + rows + '</table></div>';
   }
   // Charts live in charts.js, shared with the public live-score page.
-  function chartsView(m) { return HCCCharts.view(m, { team, teamName, name, winCurve: x => winCurve_(x, ratingsBefore_(season(), x)) }); }
+  function chartsView(m) { return BCCCharts.view(m, { team, teamName, name, winCurve: x => winCurve_(x, ratingsBefore_(season(), x)) }); }
   function shareCard(m) {
     const url = shareURL(m);
     return '<div class="card"><div class="eyebrow">Public live score</div><div class="tiny">Anyone with the link can view this match’s scorecard. Phone numbers and member emails are never shown.</div>' +
@@ -431,7 +433,7 @@
     const opt = (list, sel, blank) => '<option value="">' + blank + '</option>' + list.map(t => '<option value="' + esc(t.id) + '"' + (sel === t.id ? ' selected' : '') + '>' + esc(t.name) + '</option>').join('');
     const a = team(f.teamA), b = team(f.teamB);
     return '<form class="card" data-form id="match-form"><div class="eyebrow">Match details</div>' +
-      '<label class="field">Match name<input type="text" name="title" maxlength="150" value="' + esc(f.title || '') + '" placeholder="e.g. HCC Weekly · ' + esc(new Date().toLocaleDateString()) + '"></label>' +
+      '<label class="field">Match name<input type="text" name="title" maxlength="150" value="' + esc(f.title || '') + '" placeholder="e.g. BCC Weekly · ' + esc(new Date().toLocaleDateString()) + '"></label>' +
       '<label class="field">Overs per innings<input type="number" name="overs" min="1" max="50" inputmode="numeric" value="' + esc(f.overs) + '"></label>' +
       '<div class="eyebrow">Teams</div><div class="grid2"><label class="field">Home<select name="teamA" data-rerender>' + opt(eligible, f.teamA, 'Select team') + '</select></label>' +
       '<label class="field">Away<select name="teamB" data-rerender>' + opt(eligible.filter(t => t.id !== f.teamA), f.teamB, 'Select team') + '</select></label></div></form>' +
@@ -471,7 +473,7 @@
   }
   function createMatch() {
     const f = ui.form, a = team(f.teamA), b = team(f.teamB), overs = Number(f.overs), maps = (f.maps || '').trim();
-    const title = (f.title || '').trim() || 'HCC Weekly · ' + new Date().toLocaleDateString();
+    const title = (f.title || '').trim() || 'BCC Weekly · ' + new Date().toLocaleDateString();
     if (!a || !b || a.id === b.id) return toast('Select two teams.');
     if (f.squadA.length < 2 || f.squadB.length < 2) return toast('Pick at least two players for each side.');
     if (f.squadA.length > 30 || f.squadB.length > 30) return toast('Each side can have at most 30 players.');
@@ -675,7 +677,7 @@
       return { date: m.date, match: short(mine) + ' v ' + short(other), res: !w ? 'Tied' : w === mine ? 'Won' : 'Lost', before: x.c.before[kind] === undefined ? 50 : x.c.before[kind], after: x.c.after[kind] === undefined ? 50 : x.c.after[kind], impact: x.i ? x.i.total : 0, line: E.statLine(m, id) };
     });
     const switcher = '<div class="segment" role="tablist" aria-label="Which rating">' + kinds.map(([k, t]) => '<button role="tab" aria-selected="' + (k === kind) + '" class="' + (k === kind ? 'on' : '') + '" data-act="rating-kind" data-k="' + k + '">' + t + '</button>').join('') + '</div>';
-    return HCCCharts.career(pts, { title: 'Rating progression', label, switcher });
+    return BCCCharts.career(pts, { title: 'Rating progression', label, switcher });
   }
   function careerCard(id) {
     const done = matches().filter(m => m.status === 'completed'), c = E.careerStats(done, id);
@@ -714,7 +716,7 @@
       '<div class="tiny">Only the owner and admins can see mobile numbers. They are never shown on public scorecards.</div>' +
       (!p && teams().length ? '<label class="check"><input type="checkbox" name="addToTeams"' + (f.addToTeams !== false ? ' checked' : '') + '> Add to ' + (teams().length === 2 ? 'both teams' : teams().length === 1 ? 'the team' : 'every team') + ' (' + teams().map(t => esc(t.name)).join(', ') + ')</label><div class="tiny">They can then be picked for either side. Untick to choose their team later in Teams.</div>' : '') +
       '<button class="btn full" type="submit">' + (p ? 'Save player' : 'Add player') + '</button>' +
-      (p ? '<button class="btn danger full" type="button" data-act="scrub" data-id="' + esc(p.id) + '">Remove personal details</button><div class="tiny">Keeps anonymous score history as “Former HCC player”.</div>' : '') + '</form>';
+      (p ? '<button class="btn danger full" type="button" data-act="scrub" data-id="' + esc(p.id) + '">Remove personal details</button><div class="tiny">Keeps anonymous score history as “Former BCC player”.</div>' : '') + '</form>';
   }
   function savePlayer(id) {
     const f = ui.form, n = (f.name || '').trim();
@@ -1124,7 +1126,7 @@
     'confirm-ok': () => { const run = ui.sheet && ui.sheet.run; closeSheet(); if (run) run(); },
     share: async d => {
       const m = match(d.id), url = m && shareURL(m); if (!url) return;
-      try { if (navigator.share) await navigator.share({ title: m.title + ' · HCC live score', url }); else { await navigator.clipboard.writeText(url); toast('Live score link copied.', true); } }
+      try { if (navigator.share) await navigator.share({ title: m.title + ' · BCC live score', url }); else { await navigator.clipboard.writeText(url); toast('Live score link copied.', true); } }
       catch (e) { if (e.name !== 'AbortError') prompt('Copy this live score link:', url); }
     },
     rotate: d => confirmSheet('Revoke the public link?', 'A new link will work after sync. Anyone with the old link will lose access to future updates.', 'Revoke & replace link', () => updateMatch(d.id, m => { m.shareToken = E.uuid() + E.uuid(); }), true),
@@ -1135,7 +1137,7 @@
     'squad-last': d => { const f = ui.form, other = d.list === 'squadA' ? 'squadB' : 'squadA'; f[d.list] = lastSquad(d.team).filter(id => !f[other].includes(id)); render(); },
     'squad-clear': d => { ui.form[d.list] = []; render(); },
     'pin-regular': d => { const p = player(d.id); if (!p) return; const to = !isRegular(p); if (commit(state => { const x = state.players.find(q => q.id === d.id); if (x) setCategory(x, to ? 'regular' : 'occasional'); })) toast(p.name + (to ? ' marked regular.' : ' moved to occasional.'), true); },
-    scrub: d => confirmSheet('Remove personal details?', 'The name becomes “Former HCC player” and the phone number is deleted. Score history stays anonymous.', 'Remove details', () => { if (commit(state => { const p = state.players.find(x => x.id === d.id); if (p) Object.assign(p, { name: 'Former HCC player', phone: '', specialty: 'Former player' }); })) { ui.form = {}; location.hash = '#/players'; } }, true),
+    scrub: d => confirmSheet('Remove personal details?', 'The name becomes “Former BCC player” and the phone number is deleted. Score history stays anonymous.', 'Remove details', () => { if (commit(state => { const p = state.players.find(x => x.id === d.id); if (p) Object.assign(p, { name: 'Former BCC player', phone: '', specialty: 'Former player' }); })) { ui.form = {}; location.hash = '#/players'; } }, true),
     'revoke-key': d => confirmSheet('Revoke this key?', 'Anyone using it loses access immediately.', 'Revoke key', () => ownerAction(() => call('revokeKey', { keyID: d.id }), 'Key revoked.'), true),
     'copy-key': async () => { try { await navigator.clipboard.writeText(ui.newKey); toast('Key copied.', true); } catch (e) { prompt('Copy this key:', ui.newKey); } },
     'toggle-member': d => ownerAction(() => call('saveMember', { email: d.email, role: d.role, disabled: d.disabled !== '1' }), d.disabled === '1' ? 'Member enabled.' : 'Member disabled and signed out.'),
@@ -1191,8 +1193,8 @@
     if (drag.target) g.classList.add('drop');
   }
   document.addEventListener('pointermove', moveDrag);
-  document.addEventListener('pointermove', HCCCharts.hover);
-  document.addEventListener('pointerdown', HCCCharts.hover);
+  document.addEventListener('pointermove', BCCCharts.hover);
+  document.addEventListener('pointerdown', BCCCharts.hover);
   function endDrag(apply) {
     if (!drag) return;
     const d = drag; drag = null;
@@ -1238,7 +1240,7 @@
   }
 
   // ---------- Live-score notifications (Web Push) ----------
-  const PUSH_PREFS = 'hcc-push-prefs';
+  const PUSH_PREFS = 'bcc-push-prefs';
   const PUSH_KINDS = [['overs', 'Score after every over', 'Both batters and the bowler’s figures'], ['wickets', 'Wickets', 'How out, who’s at the crease, bowler figures'], ['milestones', 'Milestones', '50s, 100s, 3 and 5 wicket hauls'], ['results', 'Start, innings break & result', 'Target to chase, result and player of the match']];
   ui.push = { state: 'checking', subscribed: false, busy: false, prefs: (() => { try { return Object.assign({ overs: true, wickets: true, milestones: true, results: true }, JSON.parse(localStorage.getItem(PUSH_PREFS) || '{}')); } catch (e) { return { overs: true, wickets: true, milestones: true, results: true }; } })() };
   const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -1295,7 +1297,7 @@
     catch (e) { toast(e.message); }
   }
   function pushHelp(state) {
-    return { 'ios-install': 'On iPhone, notifications work from the Home Screen app: open this page in Safari → Share → Add to Home Screen, then open HCC from your Home Screen and turn them on there.',
+    return { 'ios-install': 'On iPhone, notifications work from the Home Screen app: open this page in Safari → Share → Add to Home Screen, then open BCC from your Home Screen and turn them on there.',
       blocked: 'Notifications are blocked for this site. Allow them in your browser’s site settings (the icon next to the address), then come back.',
       unsupported: 'This browser can’t receive notifications. Try Chrome, Safari (from the Home Screen on iPhone) or Firefox.' }[state] || '';
   }

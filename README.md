@@ -1,22 +1,22 @@
-# HCC Scoring APP
+# BCC Scoring APP
 
-**Designed and built by Milind Patel.** Ball-by-ball cricket scoring for the HCC club: a phone-first web app, live public scorecards, and explainable player, MVP and captaincy ratings.
+**Designed and built by Milind Patel.** Ball-by-ball cricket scoring for the BCC club: a phone-first web app, live public scorecards, and explainable player, MVP and captaincy ratings.
 
-Live app: https://hcc-scoring.hcc-scoring-club.workers.dev/app/
+Live app: https://bcc-scoring.bcc-scoring-club.workers.dev/app/
 
-A native iPhone/iPad cricket scorer with live browser scorecards, club roles, private player contacts, optional Google Sign-In, fielding credits and explainable MVP/player ratings. Requires iOS 17+. The Xcode target is **HCCScoring**; the `Boundary` source-folder name is internal.
+A native iPhone/iPad cricket scorer with live browser scorecards, club roles, private player contacts, optional Google Sign-In, fielding credits and explainable MVP/player ratings. Requires iOS 17+. The Xcode target is **BCCScoring**; the `Boundary` source-folder name is internal.
 
-Open **HCCScoring.xcodeproj**, select a signing team, then run on an iPhone or simulator. On a fresh installation, use **Explore a sample match** or add players, create two teams and start a match. Local scoring works before configuring a backend. See [TODO.md](TODO.md) for the task tracker and verification status.
+Open **BCCScoring.xcodeproj**, select a signing team, then run on an iPhone or simulator. On a fresh installation, use **Explore a sample match** or add players, create two teams and start a match. Local scoring works before configuring a backend. See [TODO.md](TODO.md) for the task tracker and verification status.
 
 ## Identity and previews
 
-The original minimalist cricket mark is saved at [HCC-Logo.svg](HCC-Logo.svg) and [HCC-Logo.png](HCC-Logo.png). The opaque app-icon export is [HCC-AppIcon.png](HCC-AppIcon.png); it is installed in the app’s asset catalog. Matching branding appears in the app and live-score website. Root reversed/vector versions are included for dark surfaces.
+The original minimalist cricket mark is saved at [BCC-Logo.svg](BCC-Logo.svg) and [BCC-Logo.png](BCC-Logo.png). The opaque app-icon export is [BCC-AppIcon.png](BCC-AppIcon.png); it is installed in the app’s asset catalog. Matching branding appears in the app and live-score website. Root reversed/vector versions are included for dark surfaces.
 
 The native app follows the phone’s light/dark appearance. The spectator website defaults to dark and offers a light toggle.
 
 ## Web app (primary)
 
-Open **https://hcc-scoring.hcc-scoring-club.workers.dev/app/** in any browser and sign in with an access key or an approved Google account. On iPhone: Safari → Share → **Add to Home Screen**. It runs full screen, works offline and syncs with the same Cloudflare D1 club data. No app store or weekly re-signing is needed. A deploy updates everyone.
+Open **https://bcc-scoring.bcc-scoring-club.workers.dev/app/** in any browser and sign in with an access key or an approved Google account. On iPhone: Safari → Share → **Add to Home Screen**. It runs full screen, works offline and syncs with the same Cloudflare D1 club data. No app store or weekly re-signing is needed. A deploy updates everyone.
 
 - **Teams:** pick players from the whole pool with checkboxes, regular players first, then occasional. Regular means played at least half of the last 8 matches, or pinned per player in Players.
 - **Fast scoring:** one tap per run, a one-tap wide, and an Nb/B/Lb button sheet. Wickets take a few taps. Every ball shows an Undo toast. Undo is instant and can be redone.
@@ -36,7 +36,7 @@ The helper excludes simulators, signs a physical iOS build, installs it and open
 
 ## Connect the club
 
-For this workspace, the deployed API is `https://hcc-scoring.hcc-scoring-club.workers.dev/api`. The server starts with an empty club. Your app can connect with the owner key from the private local credential file, or with the configured owner Google account.
+For this workspace, the deployed API is `https://bcc-scoring.bcc-scoring-club.workers.dev/api`. The server starts with an empty club. Your app can connect with the owner key from the private local credential file, or with the configured owner Google account.
 
 The recommended hosted option is a free Cloudflare Worker + D1 database. It hosts the API and spectator website together. The database has no public connection string in the app. Google Sheets is an alternative for access-key login.
 
@@ -45,7 +45,7 @@ The recommended hosted option is a free Cloudflare Worker + D1 database. It host
 3. Issue a unique key per person, or configure [Google Sign-In](docs/GOOGLE_LOGIN.md) and approve member emails.
 4. A connected member sees the club’s matches directly. Share a match using its share button for viewers without the app. Viewers need no account.
 
-The native simulator build has passed. The free D1 database and Worker are deployed at https://hcc-scoring.hcc-scoring-club.workers.dev, and OAuth client IDs are configured. The app’s backend URL is prefilled. The owner credential is saved privately in `.local/hcc-owner-credentials.json`; never publish it. A real Google consent/sign-in and physical-device signing/install still need user interaction. A sample spectator page can be served with:
+The native simulator build has passed. The free D1 database and Worker are deployed at https://bcc-scoring.bcc-scoring-club.workers.dev, and OAuth client IDs are configured. The app’s backend URL is prefilled. The owner credential is saved privately in `.local/bcc-owner-credentials.json`; never publish it. A real Google consent/sign-in and physical-device signing/install still need user interaction. A sample spectator page can be served with:
 
 ```sh
 node scripts/preview.cjs
@@ -98,7 +98,7 @@ node scripts/build-worker.cjs
 python3 scripts/generate-project.py
 
 # iOS simulator build (full Xcode and accepted Apple license required)
-xcodebuild -project HCCScoring.xcodeproj -scheme HCCScoring -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/hcc-build CODE_SIGNING_ALLOWED=NO build
+xcodebuild -project BCCScoring.xcodeproj -scheme BCCScoring -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/bcc-build CODE_SIGNING_ALLOWED=NO build
 ```
 
 `backend/Code.gs`, `backend/Analytics.gs` and `backend/Public.html` are canonical shared sources; the worker build script generates `backend/worker/shared.mjs` and `page.mjs`. Worker authentication and D1 persistence live in `backend/worker/index.mjs` and `google-auth.mjs`. The Swift engine is UI-independent and tested against shared analytics fixtures.
@@ -113,4 +113,4 @@ See [installation and distribution options](docs/DISTRIBUTION.md). Apple may cha
 
 ## Author
 
-HCC Scoring APP is designed, built and maintained by **Milind Patel**. Club data (players, matches, contacts) lives in the deployed database and is not part of this repository.
+BCC Scoring APP is designed, built and maintained by **Milind Patel**. Club data (players, matches, contacts) lives in the deployed database and is not part of this repository.

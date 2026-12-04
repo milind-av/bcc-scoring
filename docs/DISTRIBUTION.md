@@ -1,4 +1,4 @@
-# Installing and sharing HCC Scoring APP
+# Installing and sharing BCC Scoring APP
 
 Checked December 3, 2026. The hosted Worker/database and Google identity integration use free services within their quotas. The selected route is free Personal Team installation on the owner’s own iPhone. No paid Apple enrollment or App Store publication is needed or has been performed.
 
@@ -11,7 +11,7 @@ Apple’s standard Developer Program membership is [99 USD per year](https://dev
 - **Free Personal Team in Xcode:** install on personal devices using your Apple account. Profiles expire after seven days and require rebuild/reinstall; up to three personal devices and three apps per device. This does not provide a convenient club-wide installation link. [Apple limits](https://developer.apple.com/help/account/basics/about-your-developer-account)
 - **Fee waiver:** a qualifying registered nonprofit, accredited educational institution or government entity can apply for a membership-fee waiver. An individual or informal club is not automatically eligible. [Requirements](https://developer.apple.com/help/account/membership/fee-waivers/)
 
-For personal installation: open `HCCScoring.xcodeproj`, choose the HCCScoring target, select your Apple signing team, connect your iPhone, choose it as the run destination and run. Apple may require enabling Developer Mode and trusting the developer profile. The iOS build and simulator flows have been verified; actual-device signing and Google consent/sign-in still require the owner’s interaction.
+For personal installation: open `BCCScoring.xcodeproj`, choose the BCCScoring target, select your Apple signing team, connect your iPhone, choose it as the run destination and run. Apple may require enabling Developer Mode and trusting the developer profile. The iOS build and simulator flows have been verified; actual-device signing and Google consent/sign-in still require the owner’s interaction.
 
 ## Strictly $0 link-based use
 

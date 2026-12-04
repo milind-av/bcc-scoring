@@ -10,7 +10,7 @@
 const fs = require('node:fs'), path = require('node:path');
 const { pageLines, parseCommentary } = require('./import-cricheroes.cjs');
 
-const TEAMS = { 'HCC A': 'HCC RED', 'Frisco Desis (HCC)': 'HCC YELLOW', 'HCC B': 'HCC YELLOW' };   // the club has two teams; HCC A is always RED
+const TEAMS = { 'HCC A': 'BCC RED', 'Frisco Desis (HCC)': 'BCC YELLOW', 'HCC B': 'BCC YELLOW' };   // the club has two teams; CricHeroes "HCC A" is always BCC RED
 const norm = s => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 function header(file) {
@@ -91,7 +91,7 @@ function build(files, names) {
     toss: h.toss[1] + ' won the toss and chose to ' + h.toss[2], teams: Object.fromEntries(sides.map(s => [s, TEAMS[s]])), battingFirst: first,
     commentary: [path.basename(fileFor(first)), path.basename(fileFor(second))], names, squads, keepers, keeperChanges, battingOrder: bat, result
   };
-  // Title in CricHeroes' own order ("hcc a vs frisco desis hcc").
+  // Title in CricHeroes' own order ("bcc a vs frisco desis bcc").
   if (norm(h.title).startsWith(norm(sides[1]))) cfg.title = sides[1] + ' vs ' + sides[0];
   return { cfg, subs };
 }

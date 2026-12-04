@@ -48,7 +48,7 @@ struct ImpactView: View {
         let impacts = analysis?.impacts ?? RatingEngine.impact(match, ratings: season.ratings)
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 12) {
-                Eyebrow(text: match.status == .completed ? "Player of the match · HCC Impact v1" : "Live impact · provisional")
+                Eyebrow(text: match.status == .completed ? "Player of the match · BCC Impact v1" : "Live impact · provisional")
                 if let best = impacts.first, match.innings.contains(where: { !$0.events.isEmpty }) {
                     Label(store.state.playerName(best.id), systemImage: "star.circle.fill").font(.title2.bold()).foregroundStyle(Palette.green)
                     Text(String(format: "%+.1f impact points", best.total)).font(.headline)
@@ -70,7 +70,7 @@ struct ImpactView: View {
                 }.card()
             }
             NavigationLink("Delivery log") { ScrollView { BallHistoryView(match: match).padding() }.background(Palette.canvas).navigationTitle("Deliveries") }
-            Text("Captaincy credits supplement MVP impact; they do not alter batting, bowling or fielding ratings. This is HCC’s transparent club model, not an official CricHeroes or Elo rating.").font(.caption).foregroundStyle(Palette.muted)
+            Text("Captaincy credits supplement MVP impact; they do not alter batting, bowling or fielding ratings. This is BCC’s transparent club model, not an official CricHeroes or Elo rating.").font(.caption).foregroundStyle(Palette.muted)
         }
     }
     private func component(_ title: String, value: Double) -> some View { VStack(spacing: 5) { Text(title).font(.caption).foregroundStyle(Palette.muted); Text(String(format: "%+.1f", value)).font(.subheadline.bold().monospacedDigit()) }.frame(maxWidth: .infinity) }

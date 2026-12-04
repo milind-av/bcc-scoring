@@ -1,6 +1,6 @@
-# HCC Impact and ratings — version 3
+# BCC Impact and ratings — version 3
 
-This is an explainable small-club model inspired by Elo’s expected-versus-actual update, not an official CricHeroes, ICC or chess Elo rating. The [FIDE rating regulations](https://handbook.fide.com/chapter/B022024) informed the expected-score/update concept. The cricket impact weights below are HCC design choices; they need calibration against real club matches before treating fine differences as significant.
+This is an explainable small-club model inspired by Elo’s expected-versus-actual update, not an official CricHeroes, ICC or chess Elo rating. The [FIDE rating regulations](https://handbook.fide.com/chapter/B022024) informed the expected-score/update concept. The cricket impact weights below are BCC design choices; they need calibration against real club matches before treating fine differences as significant.
 
 ## Initial values and replay
 

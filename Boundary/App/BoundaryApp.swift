@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct HCCScoringApp: App {
+struct BCCScoringApp: App {
     @StateObject private var store = AppStore()
     var body: some Scene {
         WindowGroup {

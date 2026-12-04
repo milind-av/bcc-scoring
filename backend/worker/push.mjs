@@ -17,7 +17,7 @@ export function vapidPublicKey(env) {
 async function vapidHeader(env, endpoint) {
   const jwk = JSON.parse(env.VAPID_JWK), key = await crypto.subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y, d: jwk.d }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
   const head = b64u(enc.encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
-  const body = b64u(enc.encode(JSON.stringify({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: env.VAPID_SUBJECT || 'https://hcc-scoring.hcc-scoring-club.workers.dev' })));
+  const body = b64u(enc.encode(JSON.stringify({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: env.VAPID_SUBJECT || 'https://bcc-scoring.bcc-scoring-club.workers.dev' })));
   const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, enc.encode(head + '.' + body));
   return 'vapid t=' + head + '.' + body + '.' + b64u(sig) + ', k=' + vapidPublicKey(env);
 }
@@ -104,7 +104,7 @@ function howOut(state, e) {
   const d = e.delivery, b = nameOf(state, e.bowlerID), f = d.fielding ? nameOf(state, d.fielding.playerID) : '';
   return { bowled: 'b ' + b, caught: (f ? 'c ' + f + ' ' : 'c ') + 'b ' + b, lbw: 'lbw b ' + b, stumped: 'st ' + f + ' b ' + b, hitWicket: 'hit wicket b ' + b, runOut: 'run out' + (f ? ' (' + f + ')' : '') }[d.wicket] || d.wicket;
 }
-const tagFor = (m, s) => 'hcc-' + m.id + (s ? '-' + s : '');
+const tagFor = (m, s) => 'bcc-' + m.id + (s ? '-' + s : '');
 const topicFor = m => ('s' + String(m.id).replace(/[^A-Za-z0-9]/g, '')).slice(0, 32);
 
 // Compares the club before and after a save and returns the notifications it calls for. A match that did not

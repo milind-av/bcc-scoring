@@ -34,7 +34,7 @@ struct PlayerProfileView: View {
                         Text("Career rating balances your full match history. Recent form reacts faster to your latest run of performances, including recorded captaincy impact.").font(.caption).foregroundStyle(Palette.muted)
                     }.card()
                     VStack(alignment: .leading, spacing: 18) {
-                        Eyebrow(text: "HCC ratings · out of 100")
+                        Eyebrow(text: "BCC ratings · out of 100")
                         rating("Batting", value: ratings.batting, icon: "figure.cricket")
                         rating("Bowling", value: ratings.bowling, icon: "cricket.ball")
                         rating("Fielding", value: ratings.fielding, icon: "hand.raised")
@@ -48,7 +48,7 @@ struct PlayerProfileView: View {
                     }
                     if store.canManage {
                         Button("Remove player’s personal details", role: .destructive) { removeDetails = true }.font(.caption).padding(.top)
-                        Text("Replaces their name with Former HCC player and clears their phone number. Historical scores are retained.").font(.caption).foregroundStyle(Palette.muted)
+                        Text("Replaces their name with Former BCC player and clears their phone number. Historical scores are retained.").font(.caption).foregroundStyle(Palette.muted)
                     }
                 }.padding(20)
             }.background(Palette.canvas).navigationTitle("Player profile").navigationBarTitleDisplayMode(.inline)

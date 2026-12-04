@@ -1,9 +1,9 @@
-# HCC Scoring APP — task tracker
+# BCC Scoring APP — task tracker
 
 Updated as implementation and verification progress. `[x]` means implemented; setup and device validation are tracked separately.
 
 ## iPhone app and cricket scoring
-- [x] Native SwiftUI iPhone/iPad project named **HCC Scoring APP**.
+- [x] Native SwiftUI iPhone/iPad project named **BCC Scoring APP**.
 - [x] Player creation without requiring a player login; optional private mobile number.
 - [x] Club roster, team creation, playing squads and captains at match setup.
 - [x] Ball scoring, strike rotation, over changes, bowling figures and scorecards.
@@ -35,13 +35,13 @@ Updated as implementation and verification progress. `[x]` means implemented; se
 - [x] Research strictly free phone OTP: mainstream SMS verification requires paid delivery; do not enable paid SMS.
 
 ## Appearance and preview
-- [x] Minimal grounded HCC vector logo, root SVG/PNG exports, native app icon and app/web branding.
+- [x] Minimal grounded BCC vector logo, root SVG/PNG exports, native app icon and app/web branding.
 - [x] Expand the emerald/lime palette across app surfaces and scoring controls.
 - [x] iPhone/iPad automatically follow the mobile system’s light/dark appearance.
 - [x] Public web scorecard defaults to dark, with an optional light-mode toggle.
 - [x] Real WebKit phone-width dark preview verified without horizontal overflow.
 - [x] Show and verify the native sample match in the iOS Simulator.
-- [x] Save a native scoring/undo recording at `preview/HCC-Scoring-Demo.mp4`.
+- [x] Save a native scoring/undo recording at `preview/BCC-Scoring-Demo.mp4`.
 
 ## Web app (primary, at /app/)
 - [x] Browser app served by the Cloudflare Worker at `/app/`, same API, keys, roles and revision checks as the iPhone app.
@@ -49,13 +49,13 @@ Updated as implementation and verification progress. `[x]` means implemented; se
 - [x] One-tap runs and wide; button-based extras, wickets and fielding (no forms).
 - [x] Instant undo with redo, and an Undo toast after every ball.
 - [x] Fix an earlier ball since the last wicket; later balls replay with strike, free hits and over ends recomputed.
-- [x] Teams are player pools (live: HCC RED and HCC YELLOW, all 51 each). The playing XI is picked per side in New match from that team's roster, with regular and occasional lists, collapsible, alphabetical and checkboxes. A player picked for one side is disabled on the other. Captain comes from the XI. "Last match's XI" repeats last week.
+- [x] Teams are player pools (live: BCC RED and BCC YELLOW, all 51 each). The playing XI is picked per side in New match from that team's roster, with regular and occasional lists, collapsible, alphabetical and checkboxes. A player picked for one side is disabled on the other. Captain comes from the XI. "Last match's XI" repeats last week.
 - [x] Edit team: mark regulars with ☆/★ or drag the ⠿ handle between the Regular and Occasional lists (touch and mouse).
 - [x] Regular = played at least half of the last 8 matches, with a per-player override.
 - [x] Imported the 51 current players from `docs/HCC Expenses.xlsx` into the live club (names only).
 - [x] Deployed to Cloudflare; 24 backend/web tests and a browser run (2 × 11-a-side teams, full scoring flow) passed.
 - [ ] Mark your regular players (Teams → edit team → ☆, or drag) until match history builds up.
-- [ ] Web Google Sign-In: add `https://hcc-scoring.hcc-scoring-club.workers.dev` to the Web OAuth client's Authorized JavaScript origins in Google Cloud Console.
+- [ ] Web Google Sign-In: add `https://bcc-scoring.bcc-scoring-club.workers.dev` to the Web OAuth client's Authorized JavaScript origins in Google Cloud Console.
 
 ## Ratings and MVP
 - [x] Every new player starts at batting 50 / bowling 50 / fielding 50, out of 100.
@@ -106,4 +106,4 @@ Updated as implementation and verification progress. `[x]` means implemented; se
 - [ ] Complete a real Google consent/sign-in on a signed build/device.
 
 ## Intentional limits of this first version
-Limited-overs, 6-ball overs, two innings. No commentary feed. No DLS, super over, declarations or penalty-run awards yet. The MVP model is an explainable HCC club model, not an official CricHeroes rating. Public links expose match names/stats to link holders; they never expose player phone numbers or member emails.
+Limited-overs, 6-ball overs, two innings. No commentary feed. No DLS, super over, declarations or penalty-run awards yet. The MVP model is an explainable BCC club model, not an official CricHeroes rating. Public links expose match names/stats to link holders; they never expose player phone numbers or member emails.

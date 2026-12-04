@@ -39,8 +39,8 @@ final class ScoringFlowUITests: XCTestCase {
     func testNewPlayerShowsThreeInitialRatings() {
         let app = XCUIApplication(); app.launchArguments = ["--uitesting-empty"]; app.launch()
         app.tabBars.buttons["Players"].tap(); app.buttons["Add player"].tap()
-        let field = app.textFields["Full name"]; XCTAssertTrue(field.waitForExistence(timeout: 5)); field.tap(); field.typeText("New HCC Player")
-        app.buttons["Save"].tap(); app.staticTexts["New HCC Player"].tap()
+        let field = app.textFields["Full name"]; XCTAssertTrue(field.waitForExistence(timeout: 5)); field.tap(); field.typeText("New BCC Player")
+        app.buttons["Save"].tap(); app.staticTexts["New BCC Player"].tap()
         XCTAssertEqual(app.staticTexts.matching(identifier: "50.0").count, 4)
         XCTAssertTrue(app.staticTexts["0 completed matches · Starts at 50 / 50 / 50"].exists)
     }

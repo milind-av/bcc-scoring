@@ -39,7 +39,7 @@ test('notifications: start, wicket with batters and bowler figures, over summary
   const over=msgs.find(x=>x.kind==='overs');
   assert.equal(over.title,'ALP 28/1 (1.0 ov)');
   assert.match(over.body,/^Over 1: 28 runs, 1 wkt · Player 6 1-0-28-1\n/);assert.match(over.body,/Player 2 24\*\(4\)/);
-  assert.equal(over.tag,'hcc-'+m.id);assert.ok(over.topic&&over.topic.length<=32);
+  assert.equal(over.tag,'bcc-'+m.id);assert.ok(over.topic&&over.topic.length<=32);
   // 50 for Player 2 in the next over
   before=snap(state);E.selectBowler(m,'P7');E.swapStrike(m);[6,6,6,6,6].forEach(r=>E.score(m,{batRuns:r}));
   msgs=liveMessages(before,state);

@@ -9,10 +9,10 @@ Implementation follows the [official Google iOS setup](https://developers.google
 ## Configure your Google Cloud project
 
 1. In Google Cloud Console, create or select your project, configure Google Auth Platform branding/consent, and add support/contact details. Request only basic identity scopes. Add your club’s accounts as test users while the consent app is in Testing, or complete the appropriate production configuration for your audience.
-2. Create an **iOS OAuth client** for bundle ID `club.hcc.scoring` (or change both Xcode and Google if using another bundle ID). Record its client ID and reversed URL scheme.
+2. Create an **iOS OAuth client** for bundle ID `club.bcc.scoring` (or change both Xcode and Google if using another bundle ID). Record its client ID and reversed URL scheme.
 3. Create a **Web application OAuth client** for server authentication. Its client ID is the backend audience. No web redirect URL is needed for this native ID-token exchange. Do not embed or send the web client **secret** to the app; this flow does not use it.
 4. Copy `Configuration/Google.example.xcconfig` to `Configuration/Google.local.xcconfig`. Fill in the iOS client ID, web client ID, and reversed iOS URL scheme. The local file is ignored by Git.
-5. Optionally set `HCC_BACKEND_URL` in that file so every installed copy opens the correct club endpoint without typing it. Because `//` is a comment in xcconfig, write a URL as `https:/$()/hcc-scoring.YOUR-SUBDOMAIN.workers.dev/api`.
+5. Optionally set `BCC_BACKEND_URL` in that file so every installed copy opens the correct club endpoint without typing it. Because `//` is a comment in xcconfig, write a URL as `https:/$()/bcc-scoring.YOUR-SUBDOMAIN.workers.dev/api`.
 6. In Xcode, allow Swift Package Manager to resolve the official GoogleSignIn / GoogleSignInSwift 9.2.0 dependency. Build and sign the app with your development team. The supplied Info.plist and `.onOpenURL` handler configure its callback.
 
 ## Configure Cloudflare and the owner

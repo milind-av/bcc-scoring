@@ -117,14 +117,14 @@ test('a correction that makes a later ball impossible is refused and changes not
 });
 test('the worker serves the web app with a strict policy beside the API',async()=>{
   const env={GOOGLE_WEB_CLIENT_ID:'123-abc.apps.googleusercontent.com"><script>'};
-  const redirect=await worker.fetch(new Request('https://hcc.example/app'),env);assert.equal(redirect.status,301);
-  const page=await worker.fetch(new Request('https://hcc.example/app/'),env),html=await page.text(),csp=page.headers.get('content-security-policy');
+  const redirect=await worker.fetch(new Request('https://bcc.example/app'),env);assert.equal(redirect.status,301);
+  const page=await worker.fetch(new Request('https://bcc.example/app/'),env),html=await page.text(),csp=page.headers.get('content-security-policy');
   assert.equal(page.status,200);assert.ok(csp.includes("script-src 'self' https://accounts.google.com/gsi/client"));assert.ok(csp.includes("frame-ancestors 'none'"));
   assert.ok(html.includes('content="123-abc.apps.googleusercontent.comscript"'),'client ID is reduced to safe characters');assert.ok(!html.includes('<script>alert'));
-  const js=await worker.fetch(new Request('https://hcc.example/app/app.js'),env),body=await js.text();
-  assert.match(js.headers.get('content-type'),/javascript/);assert.ok(body.includes('function season_(')&&body.includes('HCCEngine')&&body.includes('rescore'));
-  for(const [path,type] of [['/app/sw.js',/javascript/],['/app/manifest.webmanifest',/manifest/],['/app/icon.png',/png/]]){const r=await worker.fetch(new Request('https://hcc.example'+path),env);assert.equal(r.status,200,path);assert.match(r.headers.get('content-type'),type);}
-  assert.equal((await worker.fetch(new Request('https://hcc.example/app/missing'),env)).status,404);
+  const js=await worker.fetch(new Request('https://bcc.example/app/app.js'),env),body=await js.text();
+  assert.match(js.headers.get('content-type'),/javascript/);assert.ok(body.includes('function season_(')&&body.includes('BCCEngine')&&body.includes('rescore'));
+  for(const [path,type] of [['/app/sw.js',/javascript/],['/app/manifest.webmanifest',/manifest/],['/app/icon.png',/png/]]){const r=await worker.fetch(new Request('https://bcc.example'+path),env);assert.equal(r.status,200,path);assert.match(r.headers.get('content-type'),type);}
+  assert.equal((await worker.fetch(new Request('https://bcc.example/app/missing'),env)).status,404);
 });
 
 test('bowling change is credited automatically from the 3rd over to a bowler starting a new spell',()=>{

@@ -1,14 +1,14 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "hcc-scoring",
+  "name": "bcc-scoring",
   "main": "index.mjs",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "hcc-scoring",
-      "database_id": "ea0dde46-f3ed-4757-8905-c041d63b872c"
+      "database_name": "bcc-scoring",
+      "database_id": "931f5232-cb80-4f44-a9e2-eddb5f4b02ad"
     }
   ],
   "account_id": "fa0507ce4f9a3113c333662415daaceb",

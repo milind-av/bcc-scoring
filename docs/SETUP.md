@@ -1,6 +1,6 @@
 # Backend setup
 
-The workspace’s Cloudflare backend is already deployed at `https://hcc-scoring.hcc-scoring-club.workers.dev/api`. Live authentication, permissions, revocation, persistence and conflict checks passed against it. The following steps document how to recreate or manage the setup.
+The workspace’s Cloudflare backend is already deployed at `https://bcc-scoring.bcc-scoring-club.workers.dev/api`. Live authentication, permissions, revocation, persistence and conflict checks passed against it. The following steps document how to recreate or manage the setup.
 
 Choose one hosted backend. Cloudflare D1 supports Google Sign-In and access keys. Google Sheets supports access keys. The app remains usable locally without either.
 
@@ -16,21 +16,21 @@ As checked December 3, 2026, [D1’s free limits](https://developers.cloudflare.
    node scripts/create-owner-key.cjs
    ```
 
-   The second command creates `.local/hcc-owner-credentials.json`, ignored by Git, with owner-only file permissions. Keep the raw `ownerKey` in a password manager. Only its SHA-256 hash goes to Cloudflare.
+   The second command creates `.local/bcc-owner-credentials.json`, ignored by Git, with owner-only file permissions. Keep the raw `ownerKey` in a password manager. Only its SHA-256 hash goes to Cloudflare.
 
 3. In `backend/worker`, authenticate to **your** Cloudflare account and create the database:
 
    ```sh
    cd backend/worker
    npx wrangler@4 login
-   npx wrangler@4 d1 create hcc-scoring
+   npx wrangler@4 d1 create bcc-scoring
    ```
 
 4. Put the returned `database_id` into `wrangler.jsonc`, replacing the placeholder. The database ID is an identifier, not a login credential.
 5. Create tables and configure the owner hash:
 
    ```sh
-   npx wrangler@4 d1 execute hcc-scoring --remote --file=schema.sql
+   npx wrangler@4 d1 execute bcc-scoring --remote --file=schema.sql
    npx wrangler@4 secret put OWNER_KEY_HASH
    ```
 
@@ -41,7 +41,7 @@ As checked December 3, 2026, [D1’s free limits](https://developers.cloudflare.
    npx wrangler@4 deploy
    ```
 
-7. In the app’s Club tab, enter `https://hcc-scoring.YOUR-SUBDOMAIN.workers.dev/api` and the raw `ownerKey`. An empty backend can receive the local club data when **Upload local data if backend is empty** is enabled. Clear sample data first. Existing server data replaces the local workspace, so export local matches you wish to keep before connecting.
+7. In the app’s Club tab, enter `https://bcc-scoring.YOUR-SUBDOMAIN.workers.dev/api` and the raw `ownerKey`. An empty backend can receive the local club data when **Upload local data if backend is empty** is enabled. Clear sample data first. Existing server data replaces the local workspace, so export local matches you wish to keep before connecting.
 8. Issue per-person keys in **Manage access keys**. Give each key a person’s label and appropriate role. Revocation prevents its future server access.
 9. Configure [Google login](GOOGLE_LOGIN.md) if desired. Key login works first and provides a recovery path.
 

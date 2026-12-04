@@ -14,11 +14,11 @@ struct MatchesView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 8) {
-                            Eyebrow(text: "HCC • CLUB CRICKET")
+                            Eyebrow(text: "BCC • CLUB CRICKET")
                             Text("Every ball.\nEvery moment.").font(.system(size: 34, weight: .bold, design: .rounded)).tracking(-1).foregroundStyle(Palette.ink)
                         }
                         Spacer()
-                        Image("HCCMark").resizable().scaledToFit().padding(3)
+                        Image("BCCMark").resizable().scaledToFit().padding(3)
                             .frame(width: 54, height: 54).background(Palette.deep).clipShape(RoundedRectangle(cornerRadius: 18))
                     }
                     HStack(spacing: 6) {

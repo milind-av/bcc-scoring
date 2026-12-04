@@ -1,10 +1,10 @@
-/* Offline shell for the HCC web app. Network first, so a new deployment is used as soon as it is reachable;
+/* Offline shell for the BCC web app. Network first, so a new deployment is used as soon as it is reachable;
  * the cached copy opens the app without a connection. API calls and club data are never cached here. */
-const CACHE = 'hcc-app-__VERSION__';
+const CACHE = 'bcc-app-__VERSION__';
 const SHELL = ['/app/', '/app/app.js', '/app/manifest.webmanifest', '/app/icon.png'];
 self.addEventListener('install', event => { event.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('hcc-app-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('bcc-app-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
@@ -20,9 +20,9 @@ self.addEventListener('fetch', event => {
 // one tag, so on Android and desktop each over replaces the last instead of piling up.
 self.addEventListener('push', event => {
   let d = {};
-  try { d = event.data ? event.data.json() : {}; } catch (e) { d = { title: 'HCC', body: event.data ? event.data.text() : '' }; }
-  event.waitUntil(self.registration.showNotification(d.title || 'HCC live score', {
-    body: d.body || '', tag: d.tag || 'hcc', renotify: Boolean(d.renotify), icon: '/app/icon.png', badge: '/app/icon.png',
+  try { d = event.data ? event.data.json() : {}; } catch (e) { d = { title: 'BCC', body: event.data ? event.data.text() : '' }; }
+  event.waitUntil(self.registration.showNotification(d.title || 'BCC live score', {
+    body: d.body || '', tag: d.tag || 'bcc', renotify: Boolean(d.renotify), icon: '/app/icon.png', badge: '/app/icon.png',
     data: { url: d.url || '/app/' }, timestamp: Date.now()
   }));
 });

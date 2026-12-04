@@ -1,4 +1,4 @@
-/* HCC scoring engine for the browser. A rule-for-rule port of Boundary/Core/ScoringEngine.swift
+/* BCC scoring engine for the browser. A rule-for-rule port of Boundary/Core/ScoringEngine.swift
  * and Models.swift, producing the same JSON the iPhone app reads and the backend validates. */
 (function (root) {
   'use strict';
@@ -529,5 +529,5 @@
     runs, wickets, legalBalls, overs, extras, runRate, dismissedIDs, keeperID, freeHit, lastOverBowlerID, currentOver, batting, bowling,
     currentInnings, roster, captain, target, maxWickets, ballsRemaining, runsRequired, requiredRate, otherTeam, result, newMatch, mapsLink,
     bowlerOvers, bowlingLimit, bowlingLimitReason, beginInnings, selectBatter, selectBowler, injuredBowler, overStart, swapStrike, score, changeKeeper, retire, endInnings, canUndo, undo, battersSoFar, overList, replaceBatter, replaceOverBowler, winnerID, statLine, awards, careerStats, overs };
-  if (typeof module === 'object' && module.exports) module.exports = api; else root.HCCEngine = api;
+  if (typeof module === 'object' && module.exports) module.exports = api; else root.BCCEngine = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>HCCBackendURL</key><string>$(HCC_BACKEND_URL)</string>
+<key>BCCBackendURL</key><string>$(BCC_BACKEND_URL)</string>
 <key>GIDClientID</key><string>$(GOOGLE_IOS_CLIENT_ID)</string>
 <key>GIDServerClientID</key><string>$(GOOGLE_WEB_CLIENT_ID)</string>
 <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLSchemes</key><array><string>$(GOOGLE_REVERSED_CLIENT_ID)</string></array></dict></array>

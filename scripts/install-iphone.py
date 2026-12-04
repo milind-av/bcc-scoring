@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build, sign, install and launch HCC on a connected physical iPhone.
+"""Build, sign, install and launch BCC on a connected physical iPhone.
 Uses Xcode automatic development signing; does not enroll or purchase membership.
 Device identifiers stay under the git-ignored .local directory.
 """
@@ -63,23 +63,23 @@ def main():
     config = {'deviceIdentifier': device['identifier'], 'destinationID': device['hardwareProperties']['udid'], 'teamID': team}
     config_path = LOCAL / 'device-install.json'
     config_path.write_text(json.dumps(config, indent=2) + '\n'); os.chmod(config_path, 0o600)
-    build_directory = Path(tempfile.gettempdir()) / 'hcc-device-build'
+    build_directory = Path(tempfile.gettempdir()) / 'bcc-device-build'
     log = LOCAL / 'device-build.log'
     print('Building for the connected physical iPhone using automatic development signing…', flush=True)
     with log.open('w') as output:
         os.chmod(log, 0o600)
-        result = subprocess.run(['xcodebuild', '-project', 'HCCScoring.xcodeproj', '-scheme', 'HCCScoring',
+        result = subprocess.run(['xcodebuild', '-project', 'BCCScoring.xcodeproj', '-scheme', 'BCCScoring',
             '-configuration', 'Debug', '-sdk', 'iphoneos', '-destination', 'platform=iOS,id=' + config['destinationID'],
-            '-derivedDataPath', str(build_directory), '-clonedSourcePackagesDirPath', str(Path(tempfile.gettempdir()) / 'hcc-packages'), '-allowProvisioningUpdates', '-allowProvisioningDeviceRegistration',
+            '-derivedDataPath', str(build_directory), '-clonedSourcePackagesDirPath', str(Path(tempfile.gettempdir()) / 'bcc-packages'), '-allowProvisioningUpdates', '-allowProvisioningDeviceRegistration',
             'DEVELOPMENT_TEAM=' + team, 'build'], cwd=ROOT, stdout=output, stderr=subprocess.STDOUT)
     if result.returncode:
         print('Device build needs attention. Read .local/device-build.log. Xcode may require your Apple account sign-in or an available Personal Team.')
         return result.returncode
-    app = build_directory / 'Build/Products/Debug-iphoneos/HCCScoring.app'
+    app = build_directory / 'Build/Products/Debug-iphoneos/BCCScoring.app'
     if not app.exists():
         raise RuntimeError('No physical-device app was produced. Refusing to install a simulator build.')
     run(['xcrun', 'devicectl', 'device', 'install', 'app', '--device', config['deviceIdentifier'], str(app)])
-    run(['xcrun', 'devicectl', 'device', 'process', 'launch', '--device', config['deviceIdentifier'], 'club.hcc.scoring'])
+    run(['xcrun', 'devicectl', 'device', 'process', 'launch', '--device', config['deviceIdentifier'], 'club.bcc.scoring'])
     profile = app / 'embedded.mobileprovision'
     if profile.exists():
         data = plistlib.loads(subprocess.check_output(['security', 'cms', '-D', '-i', str(profile)]))
@@ -87,7 +87,7 @@ def main():
         if expiry:
             expiry = expiry.replace(tzinfo=datetime.timezone.utc).astimezone(ZoneInfo('America/Chicago'))
             print('Signing profile expires:', expiry.strftime('%B %d, %Y at %I:%M %p %Z'))
-    print('HCC Scoring APP is installed and launched. Open Club → Sign in with Google, or connect with your personal access key.')
+    print('BCC Scoring APP is installed and launched. Open Club → Sign in with Google, or connect with your personal access key.')
     print('For a free Personal Team, run this command again before signing expires. Reinstall over the existing app to retain its local data.')
     return 0
 

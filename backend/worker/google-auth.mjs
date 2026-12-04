@@ -3,7 +3,7 @@
 const ISSUERS=['https://accounts.google.com','accounts.google.com'];
 const JWKS_URL='https://www.googleapis.com/oauth2/v3/certs';
 let cachedKeys=[],cacheExpires=0,lastFetch=0;
-const unauthorized=()=>{const e=new Error('Google identity could not be verified. Please sign in again.');e.hccCode='UNAUTHORIZED';return e;};
+const unauthorized=()=>{const e=new Error('Google identity could not be verified. Please sign in again.');e.bccCode='UNAUTHORIZED';return e;};
 function decodeBytes(value){if(typeof value!=='string'||!/^[A-Za-z0-9_-]+$/.test(value))throw unauthorized();return Uint8Array.from(atob(value.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));}
 export async function verifyGoogleIDToken(token,env,options={}){
   try{
@@ -34,8 +34,8 @@ export async function verifyGoogleIDToken(token,env,options={}){
     // Google is authoritative for Gmail and verified Workspace accounts. Third-party
     // Google-account emails need a separate ownership challenge, which this app does not claim to provide.
     if(!email.endsWith('@gmail.com')&&!(typeof claims.hd==='string'&&claims.hd.length)){
-      const e=new Error('Use a Gmail or Google Workspace account. Other email domains need separate email verification.');e.hccCode='FORBIDDEN';throw e;
+      const e=new Error('Use a Gmail or Google Workspace account. Other email domains need separate email verification.');e.bccCode='FORBIDDEN';throw e;
     }
     return {sub:claims.sub,email};
-  }catch(e){if(e.hccCode)throw e;throw unauthorized();}
+  }catch(e){if(e.bccCode)throw e;throw unauthorized();}
 }

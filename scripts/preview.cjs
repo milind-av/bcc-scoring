@@ -8,6 +8,6 @@ const season=context.season_(fixture),m=fixture.matches[0];
 const analysis={impacts:context.impacts_(m,season.ratings),changes:[]};const names=Object.fromEntries(fixture.players.map(p=>[p.id,p.name]));
 analysis.impacts.forEach(i=>i.explanation=context.explanation_(i,m,names,season.ratings));
 const payload={updatedAt:Date.now()/1000,players:fixture.players.map(({id,name,specialty})=>({id,name,specialty})),teams:fixture.teams.map(({id,name,shortName,color})=>({id,name,shortName,color})),match:context.publicMatch_(m),analysis};
-const html=fs.readFileSync(root+'/backend/Public.html','utf8').replace('<!-- LOCAL_PREVIEW_DATA -->','<script>window.__HCC_DEMO='+JSON.stringify(payload).replace(/</g,'\\u003c')+';</script>');
+const html=fs.readFileSync(root+'/backend/Public.html','utf8').replace('<!-- LOCAL_PREVIEW_DATA -->','<script>window.__BCC_DEMO='+JSON.stringify(payload).replace(/</g,'\\u003c')+';</script>');
 if(process.argv.includes('--export')){fs.mkdirSync(root+'/preview',{recursive:true});fs.writeFileSync(root+'/preview/index.html',html);console.log('Wrote preview/index.html');}
-else {const server=http.createServer((req,res)=>{res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});res.end(html)});server.listen(8787,'127.0.0.1',()=>console.log('HCC sample live scoreboard: http://127.0.0.1:8787'));}
+else {const server=http.createServer((req,res)=>{res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});res.end(html)});server.listen(8787,'127.0.0.1',()=>console.log('BCC sample live scoreboard: http://127.0.0.1:8787'));}

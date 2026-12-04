@@ -1,8 +1,8 @@
-/* HCC Scoring APP — Google Sheets backend. Keep the spreadsheet PRIVATE.
+/* BCC Scoring APP — Google Sheets backend. Keep the spreadsheet PRIVATE.
  * Add Code.gs + Public.html to a bound Apps Script project. Run setup_() once.
  * Deploy as web app: Execute as Me, Who has access Anyone. See docs/SETUP.md.
  */
-const HCC = { maxPlayers: 500, maxTeams: 80, maxMatches: 300, maxBytes: 4000000, chunk: 35000 };
+const BCC = { maxPlayers: 500, maxTeams: 80, maxMatches: 300, maxBytes: 4000000, chunk: 35000 };
 
 function setup_() {
   const props = PropertiesService.getScriptProperties();
@@ -16,7 +16,7 @@ function setup_() {
   ensureSheet_('Keys', ['id', 'label', 'role', 'hash', 'createdAt', 'revoked']);
   writeState_({ revision: 0, players: [], teams: [], matches: [] });
   console.log('OWNER KEY (copy now, do not share publicly): ' + key);
-  console.log('Sheet ready. Deploy as web app, then enter the /exec URL and this key in HCC Scoring APP.');
+  console.log('Sheet ready. Deploy as web app, then enter the /exec URL and this key in BCC Scoring APP.');
 }
 function rotateOwnerKey_() {
   const key = secret_();
@@ -26,16 +26,16 @@ function rotateOwnerKey_() {
 function doGet(e) {
   try {
     const p = e && e.parameter || {};
-    if (!validID_(p.match) || !validToken_(p.token)) return HtmlService.createHtmlOutput('<h2>HCC Scoring APP</h2><p>Open the live score link shared by your club.</p>');
+    if (!validID_(p.match) || !validToken_(p.token)) return HtmlService.createHtmlOutput('<h2>BCC Scoring APP</h2><p>Open the live score link shared by your club.</p>');
     const template = HtmlService.createTemplateFromFile('Public');
     template.matchID = p.match; template.token = p.token;
-    return template.evaluate().setTitle('HCC · Live cricket').addMetaTag('viewport', 'width=device-width, initial-scale=1');
+    return template.evaluate().setTitle('BCC · Live cricket').addMetaTag('viewport', 'width=device-width, initial-scale=1');
   } catch (_) { return HtmlService.createHtmlOutput('<h2>Score unavailable</h2><p>Please try again shortly.</p>'); }
 }
 function doPost(e) {
   const lock = LockService.getScriptLock();
   try {
-    if (!e || !e.postData || e.postData.contents.length > HCC.maxBytes) fail_('Invalid or oversized request.', 'INVALID');
+    if (!e || !e.postData || e.postData.contents.length > BCC.maxBytes) fail_('Invalid or oversized request.', 'INVALID');
     const body = JSON.parse(e.postData.contents);
     if (!lock.tryLock(15000)) fail_('Another update is in progress. Retry shortly.', 'BUSY');
     const auth = authenticate_(body.key);
@@ -80,7 +80,7 @@ function doPost(e) {
       return json_({ ok: true });
     }
     fail_('Unknown action.', 'INVALID');
-  } catch (err) { return json_({ ok: false, error: err.hccCode ? err.message : 'Server error. Check the script setup and try again.', code: err.hccCode || 'SERVER' }); }
+  } catch (err) { return json_({ ok: false, error: err.bccCode ? err.message : 'Server error. Check the script setup and try again.', code: err.bccCode || 'SERVER' }); }
   finally { if (lock.hasLock()) lock.releaseLock(); }
 }
 
@@ -151,9 +151,9 @@ function readState_() {
 }
 function writeState_(state) {
   const json = JSON.stringify(state);
-  if (json.length > HCC.maxBytes) fail_('Club archive is full. Export and archive old matches before adding more.', 'LIMIT');
+  if (json.length > BCC.maxBytes) fail_('Club archive is full. Export and archive old matches before adding more.', 'LIMIT');
   const props = PropertiesService.getScriptProperties(), generation = Utilities.getUuid(), rows = [];
-  for (let i = 0; i < json.length; i += HCC.chunk) rows.push([generation, i / HCC.chunk, json.slice(i, i + HCC.chunk)]);
+  for (let i = 0; i < json.length; i += BCC.chunk) rows.push([generation, i / BCC.chunk, json.slice(i, i + BCC.chunk)]);
   const sheet = ensureSheet_('State');
   // Write new chunks before switching the pointer: spectators never see a half-written match.
   const start = sheet.getLastRow() + 1;
@@ -184,7 +184,7 @@ function constantEqual_(a, b) { if (typeof a !== 'string' || typeof b !== 'strin
 function validID_(v) { return typeof v === 'string' && /^[A-Za-z0-9-]{1,100}$/.test(v); }
 function validToken_(v) { return typeof v === 'string' && /^[A-Za-z0-9-]{40,100}$/.test(v); }
 function safeCell_(v) { return /^[=+@-]/.test(v) ? "'" + v : v; }
-function fail_(message, code) { const e = new Error(message); e.hccCode = code; throw e; }
+function fail_(message, code) { const e = new Error(message); e.bccCode = code; throw e; }
 function json_(v) { return ContentService.createTextOutput(JSON.stringify(v)).setMimeType(ContentService.MimeType.JSON); }
 
 function validateState_(s) {
@@ -193,7 +193,7 @@ function validateState_(s) {
   const integer = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
   const unique = arr => new Set(arr).size === arr.length;
   check(s && Array.isArray(s.players) && Array.isArray(s.teams) && Array.isArray(s.matches), 'Invalid club data.');
-  check(s.players.length <= HCC.maxPlayers && s.teams.length <= HCC.maxTeams && s.matches.length <= HCC.maxMatches, 'Club limits exceeded.');
+  check(s.players.length <= BCC.maxPlayers && s.teams.length <= BCC.maxTeams && s.matches.length <= BCC.maxMatches, 'Club limits exceeded.');
   for (const list of [s.players, s.teams, s.matches]) check(list.every(x => x && validID_(x.id)) && unique(list.map(x => x.id)), 'Invalid or duplicate IDs.');
   const players = new Set(s.players.map(p => p.id)), teams = new Set(s.teams.map(t => t.id));
   s.players.forEach(p => check(text(p.name, 100) && p.name.trim() && text(p.phone, 50) && text(p.specialty, 50) && (p.regular === undefined || p.regular === null || typeof p.regular === 'boolean') && (p.invitee === undefined || p.invitee === null || typeof p.invitee === 'boolean'), 'Invalid player.'));

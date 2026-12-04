@@ -1,6 +1,6 @@
 // OAuth client IDs are identifiers, not secrets. Never put an OAuth client secret here.
-HCC_BACKEND_URL = https:/$()/hcc-scoring.hcc-scoring-club.workers.dev/api
+BCC_BACKEND_URL = https:/$()/bcc-scoring.bcc-scoring-club.workers.dev/api
 GOOGLE_IOS_CLIENT_ID =
 GOOGLE_WEB_CLIENT_ID =
-GOOGLE_REVERSED_CLIENT_ID = club.hcc.scoring.google-unconfigured
+GOOGLE_REVERSED_CLIENT_ID = club.bcc.scoring.google-unconfigured
 #include? "Google.local.xcconfig"

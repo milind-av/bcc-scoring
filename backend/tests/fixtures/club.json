@@ -78,7 +78,7 @@
     {
       "id": "team-a",
       "name": "Houston Hurricanes",
-      "shortName": "HCC",
+      "shortName": "BCC",
       "color": "167D62",
       "playerIDs": [
         "player-0",
@@ -108,7 +108,7 @@
     {
       "id": "fixture-match",
       "shareToken": "11111111-1111-1111-1111-11111111111122222222-2222-2222-2222-222222222222",
-      "title": "HCC Sunday Cup · Final",
+      "title": "BCC Sunday Cup · Final",
       "venue": "Memorial Park, Houston",
       "pitchNumber": "3",
       "groundAddress": "6501 Memorial Dr, Houston, TX",
