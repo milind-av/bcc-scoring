@@ -234,18 +234,21 @@ function impacts_(match, ratings, catchRate) {
     }
     const captain = inn.bowlingTeamID === match.teamAID ? match.teamACaptainID : match.teamBCaptainID;
     // Every catch, held or dropped, credits the fielding side's captain automatically (10% of the wicket), for having a fielder there.
-    // When the scorer marks "Field placement worked", the larger placement credit applies instead.
+    // When the scorer marks "Field placement worked" on a catch, that doubles to 20%; on a run out (which earns the
+    // captain nothing automatically) it is 30% of the fielder's credit, capped at 2.
     // A dropped catch credits the captain too: the fielder was in the right place.
     const caught = d.fielding && ['catchTaken', 'brilliantCatch', 'droppedCatch'].includes(d.fielding.kind);
     const marked = Boolean(d.captainCredit && d.captainCredit.fieldPlacement);
     // Bowling changes are judged after the innings, against the side's own bowling (see below).
-    const tb = teamBowling[index] = teamBowling[index] || { sum: 0, n: 0 }; tb.sum += bowling; tb.n++;
+    // The side's average ball leaves out the bonus for a dropped chance, so a drop can only help the captain (his own
+    // credit for it), never cost him by making his bowling changes look worse against a raised average.
+    const tb = teamBowling[index] = teamBowling[index] || { sum: 0, n: 0 }; tb.sum += bowling - (dropped(d) ? v * DROP_BOWLER_SHARE : 0); tb.n++;
     // Captain credit is weighed by the opponent, like bowling: the batter on strike's rating sets the difficulty.
     const captainDifficulty = 0.75 + 0.5 * batRating / 100;
     if (captain && ledger[captain] && changeBalls.has(e)) changeLog.push({ index, captain, bowling, leverage, difficulty: captainDifficulty });
     if (captain && ledger[captain] && (caught || marked)) {
       const placed = marked ? Math.max(-2, Math.min(2, fieldValue * 0.3)) : 0;
-      const value = caught ? Math.max(v * 0.1, placed) : placed;
+      const value = caught ? Math.max(v * (marked ? 0.2 : 0.1), placed) : placed;
       ledger[captain].captainOpportunities++;
       // Game situation counts for captains too, but at most 1.5× (not 3×): a close finish shouldn't turn one costly
       // over into a heavy penalty for a captain who kept the game tight.

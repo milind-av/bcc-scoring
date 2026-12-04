@@ -73,8 +73,12 @@ function validateState_(s) {
       // Bowling limit: a fifth of the overs each; the remainder (overs % 5) lets that many bowlers bowl one more.
       const oversBy = {}, seenOver = {}; let ol = 0;
       inn.events.forEach(e => { const k = Math.floor(ol / 6) + ':' + e.bowlerID; if (!seenOver[k]) { seenOver[k] = true; oversBy[e.bowlerID] = (oversBy[e.bowlerID] || 0) + 1; } if (!['wide', 'noBall'].includes(e.delivery.extra)) ol++; });
-      const base = Math.floor(m.oversLimit / 5), counts = Object.values(oversBy);
-      check(counts.every(n => n <= base + 1) && counts.filter(n => n > base).length <= m.oversLimit % 5, 'A bowler is over the bowling limit.');
+      // A small squad shares the overs evenly instead (see bowlingLimit in the web engine).
+      // Under 5 overs it is one over each.
+      const short = m.oversLimit < 5, fifth = short ? 1 : Math.floor(m.oversLimit / 5), rest = short ? 0 : m.oversLimit % 5;
+      const bowlers = Math.max(2, roster(inn.bowlingTeamID).length - 1), standard = bowlers * fifth + Math.min(rest, bowlers) >= m.oversLimit + changes.length;
+      const base = standard ? fifth : Math.max(fifth, Math.floor(m.oversLimit / bowlers)), extra = standard ? rest : Math.max(0, m.oversLimit + changes.length - bowlers * base), counts = Object.values(oversBy);
+      check(counts.every(n => n <= base + 1) && counts.filter(n => n > base).length <= extra, 'A bowler is over the bowling limit.');
     });
   });
 }
@@ -343,18 +347,21 @@ function impacts_(match, ratings, catchRate) {
     }
     const captain = inn.bowlingTeamID === match.teamAID ? match.teamACaptainID : match.teamBCaptainID;
     // Every catch, held or dropped, credits the fielding side's captain automatically (10% of the wicket), for having a fielder there.
-    // When the scorer marks "Field placement worked", the larger placement credit applies instead.
+    // When the scorer marks "Field placement worked" on a catch, that doubles to 20%; on a run out (which earns the
+    // captain nothing automatically) it is 30% of the fielder's credit, capped at 2.
     // A dropped catch credits the captain too: the fielder was in the right place.
     const caught = d.fielding && ['catchTaken', 'brilliantCatch', 'droppedCatch'].includes(d.fielding.kind);
     const marked = Boolean(d.captainCredit && d.captainCredit.fieldPlacement);
     // Bowling changes are judged after the innings, against the side's own bowling (see below).
-    const tb = teamBowling[index] = teamBowling[index] || { sum: 0, n: 0 }; tb.sum += bowling; tb.n++;
+    // The side's average ball leaves out the bonus for a dropped chance, so a drop can only help the captain (his own
+    // credit for it), never cost him by making his bowling changes look worse against a raised average.
+    const tb = teamBowling[index] = teamBowling[index] || { sum: 0, n: 0 }; tb.sum += bowling - (dropped(d) ? v * DROP_BOWLER_SHARE : 0); tb.n++;
     // Captain credit is weighed by the opponent, like bowling: the batter on strike's rating sets the difficulty.
     const captainDifficulty = 0.75 + 0.5 * batRating / 100;
     if (captain && ledger[captain] && changeBalls.has(e)) changeLog.push({ index, captain, bowling, leverage, difficulty: captainDifficulty });
     if (captain && ledger[captain] && (caught || marked)) {
       const placed = marked ? Math.max(-2, Math.min(2, fieldValue * 0.3)) : 0;
-      const value = caught ? Math.max(v * 0.1, placed) : placed;
+      const value = caught ? Math.max(v * (marked ? 0.2 : 0.1), placed) : placed;
       ledger[captain].captainOpportunities++;
       // Game situation counts for captains too, but at most 1.5× (not 3×): a close finish shouldn't turn one costly
       // over into a heavy penalty for a captain who kept the game tight.

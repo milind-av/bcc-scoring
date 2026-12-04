@@ -95,9 +95,10 @@
   function result(m, teamName) {
     if (m.status !== 'completed' || m.innings.length !== 2) return m.status === 'inningsBreak' ? 'Innings break' : 'Match in progress';
     const first = m.innings[0], second = m.innings[1], a = runs(first), b = runs(second);
-    if (b > a) return teamName(second.battingTeamID) + ' won by ' + (maxWickets(m) - wickets(second)) + ' wickets';
+    // At least 1: a run out on the ball that brings the winning run can't leave a side winning "by 0 wickets".
+    if (b > a) { const left = Math.max(1, maxWickets(m) - wickets(second)); return teamName(second.battingTeamID) + ' won by ' + left + ' wicket' + (left === 1 ? '' : 's'); }
     if (a === b) return 'Match tied';
-    return teamName(first.battingTeamID) + ' won by ' + (a - b) + ' runs';
+    return teamName(first.battingTeamID) + ' won by ' + (a - b) + ' run' + (a - b === 1 ? '' : 's');
   }
   function newMatch({ title, venue, oversLimit, teamA, teamB, battingFirstTeamID, tossNote = '', pitchNumber = '', groundAddress = '', mapsURL = '', teamAPlayers, teamBPlayers, teamACaptainID, teamBCaptainID }) {
     const m = { id: uuid(), shareToken: uuid() + uuid(), title, venue, pitchNumber, groundAddress, mapsURL, date: Date.now() / 1000, oversLimit,
@@ -142,17 +143,64 @@
   // Bowling limit (cricket's standard rule): a fifth of the overs each. When the overs don't divide by 5, the
   // remainder goes one extra over to that many bowlers: 20 overs → 4 each; 22 overs → two bowlers may bowl 5, the rest 4.
   // Every over a bowler bowls in counts, including part of one finished for an injured bowler.
+  // A small squad can't meet that (five-a-side, 5 overs: four bowlers at 1 over each is only 4 overs), so when the
+  // fielding side's bowlers (everyone but a keeper, at least 2) couldn't bowl all the overs at a fifth each, the overs
+  // are shared evenly among them instead: 5 overs, 4 bowlers → 1 each and one bowler may bowl 2.
   function bowlerOvers(i) { const out = {}; let legal = 0, seen = {}; i.events.forEach(e => { const o = Math.floor(legal / 6), k = o + ':' + e.bowlerID; if (!seen[k]) { seen[k] = 1; out[e.bowlerID] = (out[e.bowlerID] || 0) + 1; } if (isLegal(e.delivery.extra)) legal++; }); return out; }
-  function bowlingLimit(m) { return { base: Math.floor(m.oversLimit / 5), extra: m.oversLimit % 5 }; }
+  // Do the balls still fall into overs correctly? Returns what is wrong, or null: a bowler changing mid-over without
+  // a recorded injury replacement, or the same bowler finishing one over and starting the next.
+  function overProblem(i) {
+    let legal = 0, problem = null; const changes = i.bowlerChanges || [];
+    i.events.forEach((e, k) => {
+      const prev = i.events[k - 1];
+      if (prev && !problem) {
+        if (prev.bowlerID !== e.bowlerID && legal % 6 !== 0 && !changes.some(c => c.afterBallCount === k && c.playerID === e.bowlerID)) problem = 'midOver';
+        else if (prev.bowlerID === e.bowlerID && legal % 6 === 0 && isLegal(prev.delivery.extra)) problem = 'consecutive';
+      }
+      if (isLegal(e.delivery.extra)) legal++;
+    });
+    // The bowler picked for an over not yet started counts too.
+    const last = i.events[i.events.length - 1];
+    if (!problem && last && i.bowlerID === last.bowlerID && legal % 6 === 0 && isLegal(last.delivery.extra)) problem = 'consecutive';
+    return problem;
+  }
+  // Under 5 overs a fifth is less than one over, so it is simply one over each (for as many bowlers as it takes:
+  // an injury replacement can then always finish an over).
+  // An over finished for an injured bowler counts for two bowlers, so a small squad needs one more over's worth for
+  // each replacement: when overs are shared, each one lets one more bowler go an over past their share.
+  function limitFor(overs, fielders, replacements) {
+    const short = overs < 5, base = short ? 1 : Math.floor(overs / 5), extra = short ? 0 : overs % 5, bowlers = Math.max(2, fielders - 1), n = replacements || 0;
+    if (bowlers * base + Math.min(extra, bowlers) >= overs + n) return { base, extra };
+    // Never below the standard share, and only the number of extra overs grows with replacements, so a bowler who
+    // was within the limit stays within it.
+    const share = Math.max(base, Math.floor(overs / bowlers));
+    return { base: share, extra: Math.max(0, overs + n - bowlers * share) };
+  }
+  function bowlingLimit(m, i) {
+    const inn = i || currentInnings(m), side = inn ? inn.bowlingTeamID : otherTeam(m, m.battingFirstTeamID);
+    return limitFor(m.oversLimit, roster(m, side).length, inn ? (inn.bowlerChanges || []).length : 0);
+  }
+  function overLimitText(m, i) {
+    const { base, extra } = bowlingLimit(m, i), done = bowlerOvers(i);
+    // A bowler picked for the over (or standing in for an injured bowler) who hasn't bowled a ball of it yet is about to use one of their overs.
+    if (i.bowlerID && legalBalls(i) < m.oversLimit * 6 && !i.events.slice(overStart(i)).some(e => e.bowlerID === i.bowlerID)) done[i.bowlerID] = (done[i.bowlerID] || 0) + 1;
+    const counts = Object.values(done);
+    return counts.every(n => n <= base + 1) && counts.filter(n => n > base).length <= extra ? null : limitText(base, extra) + '.';
+  }
   // Why a bowler can't take another over, or null if they can.
   function bowlingLimitReason(m, i, playerID) {
-    const { base, extra } = bowlingLimit(m), done = bowlerOvers(i), n = done[playerID] || 0;
+    const { base, extra } = bowlingLimit(m, i), done = bowlerOvers(i), n = done[playerID] || 0;
     if (n < base) return null;
     if (n === base && extra > 0 && Object.entries(done).filter(([id, x]) => id !== playerID && x > base).length < extra) return null;
     if (n > base || extra === 0) return limitText(base, extra) + ' (' + (n === base ? 'already bowled ' + n : n + ' bowled') + ').';
-    return 'Only ' + extra + ' bowler' + (extra === 1 ? '' : 's') + ' may bowl ' + (base + 1) + ' overs, and that’s used up.';
+    return 'Only ' + extra + ' bowler' + (extra === 1 ? '' : 's') + ' may bowl ' + plural(base + 1) + ', and that’s used up.';
   }
-  function limitText(base, extra) { return 'Maximum ' + base + ' overs per bowler' + (extra ? ' (' + extra + ' bowler' + (extra === 1 ? '' : 's') + ' may bowl ' + (base + 1) + ')' : ''); }
+  const plural = n => n + ' over' + (n === 1 ? '' : 's');
+  // "Maximum 4 overs per bowler (2 bowlers may bowl 5)"
+  function limitText(base, extra) {
+    return 'Maximum ' + plural(base) + ' per bowler' + (extra ? ' (' + extra + ' bowler' + (extra === 1 ? '' : 's') + ' may bowl ' + (base + 1) + ')' : '');
+  }
+  function bowlingLimitText(m, i) { const { base, extra } = bowlingLimit(m, i); return limitText(base, extra); }
   function selectBowler(m, playerID, tactical) {
     const i = live(m);
     if (!roster(m, i.bowlingTeamID).includes(playerID) || lastOverBowlerID(i) === playerID || keeperID(i) === playerID) fail('Choose a different bowler for the next over.');
@@ -174,6 +222,7 @@
     if (!roster(m, i.bowlingTeamID).includes(playerID) || playerID === injured) fail('Choose another bowler from the fielding side.');
     if (start > 0 && i.events[start - 1].bowlerID === playerID) fail('That player bowled the previous over, so they can’t finish this one.');
     if (keeperID(i) === playerID) fail('That player is keeping wicket. Change the keeper first.');
+    if ((i.bowlerChanges || []).some(c => c.afterBallCount >= start && c.replacedID === playerID)) fail('That bowler went off injured in this over. To put them back, undo the replacement instead.');
     if (!i.events.slice(start).some(e => e.bowlerID === playerID)) { const limit = bowlingLimitReason(m, i, playerID); if (limit) fail(limit); }
     i.bowlerChanges = (i.bowlerChanges || []).concat([{ playerID, replacedID: injured, afterBallCount: i.events.length }]);
     i.bowlerID = playerID;
@@ -275,9 +324,10 @@
         Object.values(perOver).forEach(x => { if (x.b === id && x.n === 6 && x.r === 0) maidens++; });
         parts.push(w.overs.replace(/\.0$/, '') + '-' + maidens + '-' + w.runs + '-' + w.wickets);
       }
-      const f = { catchTaken: 0, runOut: 0, stumping: 0 };
-      i.events.forEach(e => { const x = e.delivery.fielding; if (x && x.playerID === id) { if (x.kind === 'brilliantCatch') f.catchTaken++; else if (f[x.kind] !== undefined) f[x.kind]++; } });
-      const fp = [f.catchTaken && f.catchTaken + ' ct', f.runOut && f.runOut + ' ro', f.stumping && f.stumping + ' st'].filter(Boolean);
+      const f = { catchTaken: 0, runOut: 0, stumping: 0 }; let saved = 0, stops = 0, drops = 0;
+      i.events.forEach(e => { const x = e.delivery.fielding; if (x && x.playerID === id) { if (x.kind === 'brilliantCatch') f.catchTaken++; else if (f[x.kind] !== undefined) f[x.kind]++; if (x.kind === 'stop' || x.kind === 'brilliantStop') { stops++; saved += x.runsSaved; } if (x.kind === 'droppedCatch') drops++; } });
+      // Stops show as runs saved ("3 saved"), or as a count when the scorer didn't put a number on them.
+      const fp = [f.catchTaken && f.catchTaken + ' ct', f.runOut && f.runOut + ' ro', f.stumping && f.stumping + ' st', saved ? saved + ' saved' : stops && stops + ' stop' + (stops === 1 ? '' : 's'), drops && drops + ' dropped'].filter(Boolean);
       if (fp.length) parts.push(fp.join(' '));
     });
     return parts.join(' · ');
@@ -300,7 +350,8 @@
     const strikers = impacts.filter(x => sr(x.id).b >= 5).sort((a, b) => sr(b.id).sr - sr(a.id).sr || sr(b.id).r - sr(a.id).r);
     if (strikers.length) add('striker', 'Striker of the Match', strikers[0], 'Strike rate ' + Math.round(sr(strikers[0].id).sr) + ' (min 5 balls)');
     const taken = new Set(out.map(a => a.id));
-    impacts.filter(x => !taken.has(x.id) && (faced(x.id) || bowled(x.id) || x.fielding)).slice(0, 4).forEach(x => add('top', 'Top performer', x));
+    // Up to four more, but only players who added something: a negative impact is not a top performance.
+    impacts.filter(x => !taken.has(x.id) && x.total > 0 && (faced(x.id) || bowled(x.id) || x.fielding)).slice(0, 4).forEach(x => add('top', 'Top performer', x));
     return out;
   }
   // Career numbers for one player across matches (any status; callers pick which matches count).
@@ -371,10 +422,16 @@
     if (newID === o.bowlerID) fail('Choose a different bowler.');
     const near = list.filter(x => Math.abs(x.over - over) === 1).map(x => x.bowlerID);
     if (near.includes(newID)) fail('A bowler cannot bowl two overs in a row. ' + 'They bowled the over before or after this one.');
-    if (keeperAt(i, o.first) === newID) fail('That player was keeping wicket during this over. Change the keeper first.');
+    const last = o.first + o.balls, current = last === i.events.length && list[list.length - 1].over === over;
+    if (keeperAt(i, o.first) === newID || i.keeperChanges.some(c => c.playerID === newID && c.afterBallCount > o.first && (c.afterBallCount < last || (current && c.afterBallCount === last))))
+      fail('That player was keeping wicket during this over. Change the keeper first.');
     const oldID = o.bowlerID, ids = new Set(i.events.filter((e, k) => k >= o.first && k < o.first + o.balls).map(e => e.id));
     if (i.events.some(e => ids.has(e.id) && e.bowlerID === newID)) fail('That player already bowled part of this over.');
     (i.bowlerChanges || []).forEach(c => { if (c.afterBallCount > o.first && c.afterBallCount <= o.first + o.balls) { if (c.playerID === oldID) c.playerID = newID; if (c.replacedID === oldID) c.replacedID = newID; } });
+    // A replacement that now replaces themselves (they stood in for the player being swapped out) is no change at all.
+    if (i.bowlerChanges) { i.bowlerChanges = i.bowlerChanges.filter(c => c.playerID !== c.replacedID); if (!i.bowlerChanges.length) delete i.bowlerChanges; }
+    // A retirement during this over remembers who was bowling, so that undoing it puts the right bowler back.
+    i.retirements.forEach(r => { if (r.previousBowlerID === oldID && r.afterBallCount >= o.first && r.afterBallCount <= o.first + o.balls) r.previousBowlerID = newID; });
     i.events.forEach(e => {
       if (!ids.has(e.id) || e.bowlerID !== oldID) return;
       e.bowlerID = newID;
@@ -394,29 +451,50 @@
       });
     });
     if (starts.length) i.tacticalBowlingStarts = starts; else delete i.tacticalBowlingStarts;
+    // Neighbouring overs can be shared (an injury replacement), so check who actually finished and started them.
+    const problem = overProblem(i);
+    if (problem === 'consecutive') fail('A bowler cannot bowl two overs in a row. They bowled the end of the over before, or the start of the over after.');
+    if (problem) fail('That would leave a bowler changing in the middle of an over.');
+    const limit = overLimitText(m, i); if (limit) fail('That would put a bowler over the limit. ' + limit);
   }
   function endInnings(m) {
     if (m.status !== 'live') fail('This innings is not live.');
     m.status = m.innings.length === 1 ? 'inningsBreak' : 'completed';
   }
-  function canUndo(m) { const i = currentInnings(m); return Boolean(i && (i.events.length || i.retirements.length || (i.bowlerChanges || []).length)); }
-  function undo(m) {
-    if (m.innings.length === 2 && m.innings[1].events.length === 0) m.innings.pop();
+  // Did the rules end this innings (all out, overs bowled, target reached), or did the scorer end it by hand?
+  function endedByRule(m, i) { const t = target(m); return wickets(i) >= maxWickets(m) || legalBalls(i) >= m.oversLimit * 6 || (t !== null && runs(i) >= t); }
+  // What Undo takes back, newest first: an innings ended by hand, a mid-over bowler change, a retirement, a ball, or
+  // (with nothing recorded yet) the start of the innings. One undo never reaches past the thing it names.
+  function undoTarget(m) {
     const i = currentInnings(m);
-    if (!i) fail('There are no scoring actions to undo.');
-    const bc = (i.bowlerChanges || [])[(i.bowlerChanges || []).length - 1];
-    if (bc && bc.afterBallCount === i.events.length) {
+    if (!i) return null;
+    if (m.status !== 'live' && !endedByRule(m, i)) return { kind: 'end' };
+    const bc = (i.bowlerChanges || [])[(i.bowlerChanges || []).length - 1], r = i.retirements[i.retirements.length - 1], last = i.events[i.events.length - 1];
+    const bcNow = Boolean(bc && bc.afterBallCount === i.events.length), rNow = Boolean(r && r.afterBallCount === i.events.length);
+    // Both since the last ball: the retirement recorded who was bowling, so it came second if that was the replacement.
+    if (rNow && (!bcNow || r.previousBowlerID === bc.playerID)) return { kind: 'retirement', retirement: r };
+    if (bcNow) return { kind: 'bowlerChange', change: bc };
+    if (last) return { kind: 'ball', event: last };
+    return { kind: 'start' };
+  }
+  function canUndo(m) { return Boolean(undoTarget(m)); }
+  function undo(m) {
+    const t = undoTarget(m), i = currentInnings(m);
+    if (!t) fail('There are no scoring actions to undo.');
+    if (t.kind === 'end') { m.status = 'live'; return; }
+    if (t.kind === 'start') { m.innings.pop(); m.status = m.innings.length ? 'inningsBreak' : 'scheduled'; return; }
+    if (t.kind === 'bowlerChange') {
       i.bowlerChanges.pop(); if (!i.bowlerChanges.length) delete i.bowlerChanges;
-      i.bowlerID = bc.replacedID; m.status = 'live'; return;
+      // If the replaced bowler was then given the gloves, that goes too: they are bowling again.
+      while (i.keeperChanges.length && i.keeperChanges[i.keeperChanges.length - 1].afterBallCount === i.events.length && i.keeperChanges[i.keeperChanges.length - 1].playerID === t.change.replacedID) i.keeperChanges.pop();
+      i.bowlerID = t.change.replacedID; m.status = 'live'; return;
     }
-    const r = i.retirements[i.retirements.length - 1];
-    if (r && r.afterBallCount === i.events.length) {
-      i.retirements.pop();
+    if (t.kind === 'retirement') {
+      const r = i.retirements.pop();
       i.strikerID = r.previousStrikerID || null; i.nonStrikerID = r.previousNonStrikerID || null; i.bowlerID = r.previousBowlerID || null;
       m.status = 'live'; return;
     }
     const last = i.events.pop();
-    if (!last) fail('There are no deliveries to undo.');
     if (i.tacticalBowlingStarts) i.tacticalBowlingStarts = i.tacticalBowlingStarts.filter(n => n <= i.events.length);
     i.keeperChanges = i.keeperChanges.filter(k => k.afterBallCount <= i.events.length);
     if (i.bowlerChanges) { i.bowlerChanges = i.bowlerChanges.filter(c => c.afterBallCount <= i.events.length); if (!i.bowlerChanges.length) delete i.bowlerChanges; }
@@ -515,19 +593,31 @@
     // Carry over what happened after the last ball: the next batter, a swap, or the next over's bowler.
     const after = applyDelta(crease(inn), creaseDelta(predicted(len), { s: original.strikerID || null, n: original.nonStrikerID || null }));
     inn.strikerID = after.s; inn.nonStrikerID = after.n;
-    if (original.bowlerID && !inn.bowlerID && original.bowlerID !== lastOverBowlerID(inn)) inn.bowlerID = original.bowlerID;
+    if (legalBalls(inn) === legalBalls(original)) inn.bowlerID = original.bowlerID || null; // same over as before: whoever was set to bowl still is (the next over's bowler, or an injury replacement)
+    else if ((original.bowlerChanges || []).some(x => x.afterBallCount === len)) fail('A bowler was replaced after the last ball. Undo that replacement first, then make this correction.');
+    else if (original.bowlerID && !inn.bowlerID && original.bowlerID !== lastOverBowlerID(inn)) inn.bowlerID = original.bowlerID;
     else if (!original.bowlerID && legalBalls(inn) % 6 === 0 && legalBalls(inn) > 0) inn.bowlerID = null;
     inn.keeperChanges = original.keeperChanges;
     if (original.bowlerChanges) inn.bowlerChanges = original.bowlerChanges;
     if (original.tacticalBowlingStarts) inn.tacticalBowlingStarts = original.tacticalBowlingStarts; else delete inn.tacticalBowlingStarts;
     if (m.status === 'live' && originalStatus !== 'live') m.status = originalStatus;
     else if (m.status === 'live' && wickets(inn) >= maxWickets(m)) m.status = m.innings.length === 1 ? 'inningsBreak' : 'completed';
+    // Turning a legal ball into a wide or no ball (or back) moves the end of its over. Once later overs have been
+    // bowled, their balls would land in the wrong overs: bowlers changing mid-over, or bowling two overs in a row.
+    const problem = overProblem(inn);
+    if (problem === 'midOver') fail('This correction moves the end of an over, so the overs bowled after it would no longer line up with their bowlers. Undo back to this ball instead.');
+    if (problem) fail('This correction moves the end of an over, so a bowler would bowl two overs in a row. Undo back to this ball instead.');
+    // It can also reopen the over just finished. Its bowler carries on, so a bowling change noted for the next over
+    // no longer starts there, and that bowler can't have taken the gloves in the meantime.
+    if (inn.tacticalBowlingStarts && legalBalls(inn) % 6 !== 0 && inn.tacticalBowlingStarts.some(n => n >= inn.events.length)) inn.tacticalBowlingStarts = inn.tacticalBowlingStarts.filter(n => n < inn.events.length);
+    if (inn.bowlerID && inn.bowlerID === keeperID(inn)) fail('This correction reopens the over, but its bowler is now keeping wicket. Change the keeper first.');
+    const limit = overLimitText(m, inn); if (limit) fail('This correction moves the end of an over, which would put a bowler over the limit. ' + limit);
     return { ball: ballNumber(original, index), restrike };
   }
 
   const api = { ScoringError, rescore, ballNumber, canFix, firstFixable, EXTRAS, DISMISSALS, FIELDING, uuid, isLegal, delivery, total, completedRuns, label,
     runs, wickets, legalBalls, overs, extras, runRate, dismissedIDs, keeperID, freeHit, lastOverBowlerID, currentOver, batting, bowling,
     currentInnings, roster, captain, target, maxWickets, ballsRemaining, runsRequired, requiredRate, otherTeam, result, newMatch, mapsLink,
-    bowlerOvers, bowlingLimit, bowlingLimitReason, beginInnings, selectBatter, selectBowler, injuredBowler, overStart, swapStrike, score, changeKeeper, retire, endInnings, canUndo, undo, battersSoFar, overList, replaceBatter, replaceOverBowler, winnerID, statLine, awards, careerStats, overs };
+    bowlerOvers, bowlingLimit, bowlingLimitText, bowlingLimitReason, beginInnings, selectBatter, selectBowler, injuredBowler, overStart, swapStrike, score, changeKeeper, retire, endInnings, canUndo, undo, undoTarget, battersSoFar, overList, replaceBatter, replaceOverBowler, winnerID, statLine, awards, careerStats, overs };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.BCCEngine = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

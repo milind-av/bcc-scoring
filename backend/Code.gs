@@ -261,8 +261,12 @@ function validateState_(s) {
       // Bowling limit: a fifth of the overs each; the remainder (overs % 5) lets that many bowlers bowl one more.
       const oversBy = {}, seenOver = {}; let ol = 0;
       inn.events.forEach(e => { const k = Math.floor(ol / 6) + ':' + e.bowlerID; if (!seenOver[k]) { seenOver[k] = true; oversBy[e.bowlerID] = (oversBy[e.bowlerID] || 0) + 1; } if (!['wide', 'noBall'].includes(e.delivery.extra)) ol++; });
-      const base = Math.floor(m.oversLimit / 5), counts = Object.values(oversBy);
-      check(counts.every(n => n <= base + 1) && counts.filter(n => n > base).length <= m.oversLimit % 5, 'A bowler is over the bowling limit.');
+      // A small squad shares the overs evenly instead (see bowlingLimit in the web engine).
+      // Under 5 overs it is one over each.
+      const short = m.oversLimit < 5, fifth = short ? 1 : Math.floor(m.oversLimit / 5), rest = short ? 0 : m.oversLimit % 5;
+      const bowlers = Math.max(2, roster(inn.bowlingTeamID).length - 1), standard = bowlers * fifth + Math.min(rest, bowlers) >= m.oversLimit + changes.length;
+      const base = standard ? fifth : Math.max(fifth, Math.floor(m.oversLimit / bowlers)), extra = standard ? rest : Math.max(0, m.oversLimit + changes.length - bowlers * base), counts = Object.values(oversBy);
+      check(counts.every(n => n <= base + 1) && counts.filter(n => n > base).length <= extra, 'A bowler is over the bowling limit.');
     });
   });
 }

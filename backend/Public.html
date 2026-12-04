@@ -14,7 +14,7 @@
 </style>
 </head>
 <body>
-<header><div class="brand"><div class="logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-labelledby="title"><title id="title">BCC — grounded in cricket</title><g fill="#D5F478">
+<header><div class="brand"><div class="logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-labelledby="logo-title"><title id="logo-title">BCC — grounded in cricket</title><g fill="#D5F478">
   <rect x="280" y="300" width="172" height="38" rx="19"/>
   <rect x="476" y="300" width="172" height="38" rx="19"/>
   <rect x="300" y="360" width="48" height="330" rx="24"/>
@@ -54,7 +54,7 @@ function summary(i) { return { runs:i.events.reduce((n,e)=>n+total(e.delivery),0
 function overs(balls) { return Math.floor(balls/6)+'.'+balls%6; }
 function rate(r,b) { return b ? (r*6/b).toFixed(2) : '0.00'; }
 function signed(n) { return (n>=0?'+':'')+n.toFixed(1); }
-function result(m) { if(m.status!=='completed'||m.innings.length<2)return '';const a=summary(m.innings[0]),b=summary(m.innings[1]);return b.runs>a.runs?team(m.innings[1].battingTeamID).name+' won by '+(roster(m,m.innings[1].battingTeamID).length-1-b.wickets)+' wickets':b.runs===a.runs?'Match tied':team(m.innings[0].battingTeamID).name+' won by '+(a.runs-b.runs)+' runs'; }
+function result(m) { if(m.status!=='completed'||m.innings.length<2)return '';const a=summary(m.innings[0]),b=summary(m.innings[1]);const left=Math.max(1,Math.max(1,roster(m,m.innings[1].battingTeamID).length-1)-b.wickets);return b.runs>a.runs?team(m.innings[1].battingTeamID).name+' won by '+left+' wicket'+(left===1?'':'s'):b.runs===a.runs?'Match tied':team(m.innings[0].battingTeamID).name+' won by '+(a.runs-b.runs)+' run'+(a.runs-b.runs===1?'':'s'); }
 function roster(m,id){return id===m.teamAID?m.teamAPlayers:m.teamBPlayers;}
 function metric(label,value){return append(el('div','metric'),el('span','',label),el('strong','',value));}
 function card(title,detail){const c=el('section','card');append(c,append(el('div','card-title'),el('h2','',title),detail?el('span','tiny',detail):null));return c;}

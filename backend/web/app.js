@@ -82,8 +82,9 @@
       } while (S.pending);
     } catch (e) {
       ui.issue = e.message;
-      if (e.code === 'CONFLICT') S.conflict = true;
-      if (e.code === 'UNAUTHORIZED') ui.expired = true;
+      // Both need the scorer to act, so show the warning card now, not at the next tap.
+      if (e.code === 'CONFLICT') { S.conflict = true; ui.changed = true; }
+      if (e.code === 'UNAUTHORIZED') { ui.expired = true; ui.changed = true; }
       persist();
     } finally {
       ui.syncing = false;
@@ -323,8 +324,7 @@
     else if (m.status === 'live' && canScore() && inn) html += (!inn.strikerID || !inn.nonStrikerID || !inn.bowlerID) ? nextPanel(m, inn) : scoringPanel(m);
     const redo = (ui.redo[m.id] || []).length;
     if (canScore() && inn && (E.canUndo(m) || redo)) {
-      const last = inn.events[inn.events.length - 1], r = inn.retirements[inn.retirements.length - 1];
-      const bc = (inn.bowlerChanges || [])[(inn.bowlerChanges || []).length - 1], what = bc && bc.afterBallCount === inn.events.length ? 'bowler change · ' + name(bc.playerID) : r && r.afterBallCount === inn.events.length ? (r.hurt ? 'retired' : 'retired out') + ' · ' + name(r.playerID) : last ? E.label(last.delivery) + ' · ' + name(last.strikerID) : '';
+      const what = undoLabel(m);
       html += '<div class="row" style="gap:10px">' + (E.canUndo(m) ? '<button class="undo grow" data-act="undo" data-id="' + esc(m.id) + '" aria-label="Undo last ball"><span aria-hidden="true">↶</span><span>Undo' + (what ? '<small>' + esc(what) + '</small>' : '') + '</span></button>' : '') +
         (redo ? '<button class="undo redo" data-act="redo" data-id="' + esc(m.id) + '" aria-label="Redo"><span aria-hidden="true">↷</span><span>Redo<small>' + redo + ' ball' + (redo > 1 ? 's' : '') + '</small></span></button>' : '') + '</div>';
     }
@@ -1069,16 +1069,17 @@
     if (!inn.bowlerID || start === inn.events.length) return '';
     const prev = start > 0 ? inn.events[start - 1].bowlerID : null, keeper = E.keeperID(inn);
     const thisOver = inn.events.slice(start).map(e => e.bowlerID);
-    const pool = E.roster(m, inn.bowlingTeamID).filter(p => p !== inn.bowlerID && p !== prev && p !== keeper && (thisOver.includes(p) || !E.bowlingLimitReason(m, inn, p)));
+    const wentOff = (inn.bowlerChanges || []).filter(c => c.afterBallCount >= start).map(c => c.replacedID);
+    const pool = E.roster(m, inn.bowlingTeamID).filter(p => p !== inn.bowlerID && p !== prev && p !== keeper && !wentOff.includes(p) && (thisOver.includes(p) || !E.bowlingLimitReason(m, inn, p)));
     return '<div class="card"><div class="eyebrow">Bowler injured · ' + esc(name(inn.bowlerID)) + '</div><div class="tiny">Only if ' + esc(name(inn.bowlerID)) + ' can’t finish this over. Pick who bowls the rest of it:</div>' +
       '<div class="chips">' + pool.map(p => '<button class="chip" data-act="injured" data-id="' + esc(m.id) + '" data-player="' + esc(p) + '">' + esc(name(p)) + '</button>').join('') + '</div>' +
       '<div class="tiny">The bowler of the previous over and the keeper can’t take over. Undo reverses it.</div></div>';
   }
   // "Max 4 overs each (2 may bowl 5) · Done: A 4, B 4"
   function bowlingLimitNote(m, inn) {
-    const { base, extra } = E.bowlingLimit(m), done = E.bowlerOvers(inn);
+    const done = E.bowlerOvers(inn);
     const out = Object.keys(done).filter(id => E.bowlingLimitReason(m, inn, id)).map(id => name(id) + ' ' + done[id]);
-    return '<div class="tiny">Max ' + base + ' over' + (base === 1 ? '' : 's') + ' each' + (extra ? ' (' + extra + ' bowler' + (extra === 1 ? '' : 's') + ' may bowl ' + (base + 1) + ')' : '') + (out.length ? ' · Bowled out: ' + esc(out.join(', ')) : '') + '</div>';
+    return '<div class="tiny">' + esc(E.bowlingLimitText(m, inn)) + (out.length ? ' · Bowled out: ' + esc(out.join(', ')) : '') + '</div>';
   }
   function overBowlersText(inn, o) {
     const ids = []; inn.events.slice(o.first, o.first + o.balls).forEach(e => { if (!ids.includes(e.bowlerID)) ids.push(e.bowlerID); });
@@ -1104,17 +1105,26 @@
     });
     return true;
   }
-  function undoBall(id) {
+  // What the Undo button will take back (the engine decides; this only words it).
+  function undoLabel(m) {
+    const t = E.undoTarget(m); if (!t) return '';
+    if (t.kind === 'end') return m.status === 'completed' ? 'end of match' : 'end of innings';
+    if (t.kind === 'start') return m.innings.length === 2 ? 'start of the chase' : 'start of the innings';
+    if (t.kind === 'bowlerChange') return 'bowler change · ' + name(t.change.playerID);
+    if (t.kind === 'retirement') return (t.retirement.hurt ? 'retired' : 'retired out') + ' · ' + name(t.retirement.playerID);
+    return E.label(t.event.delivery) + ' · ' + name(t.event.strikerID);
+  }
+  function undoBall(id, confirmed) {
     const before = match(id); if (!before) return;
-    const inn = E.currentInnings(before.innings.length === 2 && !before.innings[1].events.length ? Object.assign({}, before, { innings: before.innings.slice(0, 1) }) : before);
-    const r = inn && inn.retirements[inn.retirements.length - 1], last = inn && inn.events[inn.events.length - 1];
-    const bc = inn && (inn.bowlerChanges || [])[(inn.bowlerChanges || []).length - 1], isChange = Boolean(bc && bc.afterBallCount === inn.events.length);
-    const isBall = Boolean(last && !isChange && !(r && r.afterBallCount === inn.events.length));
+    const t = E.undoTarget(before); if (!t) return;
+    // A finished match goes live again: ask first, so a stray tap on an old match can't change its result.
+    if (before.status === 'completed' && !confirmed) return confirmSheet('Reopen this match?', 'Undo takes back the ' + (t.kind === 'ball' ? 'last ball' : undoLabel(before)) + ' and the match goes live again. The result, awards and ratings change until it is finished.', 'Yes, undo', () => undoBall(id, true), true);
+    const isBall = t.kind === 'ball', label = undoLabel(before);
     if (!updateMatch(id, E.undo, true)) return;
-    if (isBall) (ui.redo[id] = ui.redo[id] || []).push(last.delivery); else delete ui.redo[id];
+    if (isBall) (ui.redo[id] = ui.redo[id] || []).push(t.event.delivery); else delete ui.redo[id];
     if (navigator.vibrate) navigator.vibrate([8, 40, 8]);
     render();
-    toast('Undone ' + (isBall ? E.label(last.delivery) + ' · ' + name(last.strikerID) : isChange ? 'bowler change · ' + name(bc.replacedID) + ' bowling again' : 'retirement'), true, isBall ? 'Redo' : null, isBall ? () => redoBall(id) : null);
+    toast('Undone ' + (t.kind === 'bowlerChange' ? 'bowler change · ' + name(t.change.replacedID) + ' bowling again' : t.kind === 'end' ? label + ' · scoring is open again' : label), true, isBall ? 'Redo' : null, isBall ? () => redoBall(id) : null);
   }
   function redoBall(id) {
     const stack = ui.redo[id]; if (!stack || !stack.length) return;

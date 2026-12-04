@@ -22,7 +22,7 @@ function randomMatch(seed){
   const begin=()=>{const i=m.innings.length,bat=i?'TB':'TA',bowl=i?'TA':'TB',b=E.roster(m,bat),w=E.roster(m,bowl);E.beginInnings(m,b[0],b[1],w[0]);E.changeKeeper(m,w[1]);};
   begin();
   for(let step=0;step<400&&m.status!=='completed';step++){
-    if(m.status==='inningsBreak'){begin();continue;}
+    if(m.status==='inningsBreak'||m.status==='scheduled'){begin();continue;} // undo can take back the start of an innings
     const i=inn(m);
     if(!i.strikerID||!i.nonStrikerID){const out=E.dismissedIDs(i),c=E.roster(m,i.battingTeamID).filter(p=>!out.has(p)&&p!==i.strikerID&&p!==i.nonStrikerID);if(!c.length){E.endInnings(m);continue;}E.selectBatter(m,pick(c),!i.strikerID);continue;}
     if(!i.bowlerID){const c=E.roster(m,i.bowlingTeamID).filter(p=>p!==E.lastOverBowlerID(i)&&p!==E.keeperID(i)&&!E.bowlingLimitReason(m,i,p));if(!c.length){E.endInnings(m);continue;}E.selectBowler(m,pick(c),r()<0.2);continue;}
@@ -86,20 +86,100 @@ test('a 1 corrected to a 2 keeps the strike and fixes every later ball',()=>{
   validateState_(clone(state));
 });
 test('corrections keep new batters, manual swaps, bowler changes and over boundaries',()=>{
-  const {m}=club();E.beginInnings(m,'P0','P1','P5');
+  const {state,m}=club();E.beginInnings(m,'P0','P1','P5');
   E.score(m,{batRuns:0});E.score(m,{wicket:'bowled',dismissedPlayerID:'P0'});
   E.selectBatter(m,'P2',true);E.swapStrike(m);
   for(let n=0;n<4;n++)E.score(m,{batRuns:0});
-  E.selectBowler(m,'P6');E.score(m,{batRuns:1});
+  assert.equal(inn(m).bowlerID,null,'the over is complete');
   assert.throws(()=>E.rescore(clone(m),inn(m).events[0].id,{batRuns:1}),/wicket or retirement came after/);
   const before=clone(m),ball=inn(m).events[2].id;
   E.rescore(m,ball,{extra:'wide',extraRuns:1}); // a dot becomes a wide: the over now needs one more legal ball
-  const i=inn(m);
+  let i=inn(m);
   assert.equal(i.events[2].strikerID,'P1','manual swap after the new batter is kept');
-  E.rescore(m,i.events[1].id,{wicket:'lbw',dismissedPlayerID:'P0'});assert.equal(inn(m).events[1].delivery.wicket,'lbw','the wicket ball itself can be fixed');
-  assert.equal(E.legalBalls(i),6);assert.equal(i.events.at(-1).bowlerID,'P6');
+  assert.equal(E.legalBalls(i),5);assert.equal(i.bowlerID,'P5','the same bowler finishes the reopened over');
   assert.equal(E.runs(i),E.runs(before.innings[0])+1);
+  E.score(m,{batRuns:0});E.selectBowler(m,'P6');E.score(m,{batRuns:1});
+  E.rescore(m,inn(m).events[1].id,{wicket:'lbw',dismissedPlayerID:'P0'});assert.equal(inn(m).events[1].delivery.wicket,'lbw','the wicket ball itself can be fixed');
+  i=inn(m);assert.equal(E.legalBalls(i),7);assert.equal(i.events.at(-1).bowlerID,'P6');
   assert.ok(i.events.every(e=>e.strikerID!=='P0'||i.events.indexOf(e)<2));
+  assert.doesNotThrow(()=>validateState_(clone(state)));
+});
+test('a correction that would move the end of an over already bowled past is refused, so the server never rejects the save',()=>{
+  const {state,m}=club();E.beginInnings(m,'P0','P1','P5');
+  for(let n=0;n<6;n++)E.score(m,{batRuns:0});
+  E.selectBowler(m,'P6');for(let n=0;n<3;n++)E.score(m,{batRuns:0});
+  const before=clone(m);
+  // Dot → wide in over 1 would make P6's first ball the sixth ball of P5's over.
+  assert.throws(()=>E.rescore(m,inn(m).events[2].id,{extra:'wide',extraRuns:1}),/moves the end of an over/);
+  assert.deepEqual(m,before,'a refused correction changes nothing');
+  // The same change in the over still being bowled is fine, and so is changing runs in an earlier over.
+  E.rescore(m,inn(m).events[7].id,{extra:'wide',extraRuns:1});assert.equal(E.legalBalls(inn(m)),8);
+  E.rescore(m,inn(m).events[2].id,{batRuns:4});assert.equal(E.runs(inn(m)),5);
+  assert.doesNotThrow(()=>validateState_(clone(state)));
+  // Wide → legal in an earlier over is refused too (the over would end one ball early).
+  const {m:n}=club();E.beginInnings(n,'P0','P1','P5');
+  E.score(n,{extra:'wide',extraRuns:1});for(let k=0;k<6;k++)E.score(n,{batRuns:0});
+  E.selectBowler(n,'P6');E.score(n,{batRuns:0});
+  assert.throws(()=>E.rescore(n,inn(n).events[0].id,{batRuns:0}),/moves the end of an over/);
+});
+test('undo takes back exactly the last thing: a ball, a retirement, a bowler change, a manual end, or the start of an innings',()=>{
+  // Ended by hand: undo resumes the innings and keeps every ball.
+  let {m}=club(5,3);E.beginInnings(m,'P0','P1','P5');
+  for(let n=0;n<4;n++)E.score(m,{batRuns:1});
+  E.endInnings(m);assert.equal(m.status,'inningsBreak');assert.equal(E.undoTarget(m).kind,'end');
+  E.undo(m);assert.equal(m.status,'live');assert.equal(inn(m).events.length,4);
+  // Ended by the rules (overs bowled): undo takes back the last ball.
+  ({m}=club(5,1));E.beginInnings(m,'P0','P1','P5');for(let n=0;n<6;n++)E.score(m,{batRuns:1});
+  assert.equal(m.status,'inningsBreak');assert.equal(E.undoTarget(m).kind,'ball');
+  E.undo(m);assert.equal(m.status,'live');assert.equal(inn(m).events.length,5);E.score(m,{batRuns:1});
+  // The start of the chase can be undone (wrong openers), without touching the first innings.
+  E.beginInnings(m,'P5','P6','P0');assert.equal(E.undoTarget(m).kind,'start');
+  const chase=clone(m);E.retire(m,'P5',true);assert.equal(E.undoTarget(m).kind,'retirement');
+  E.undo(m);assert.deepEqual(m,chase,'undoing a retirement before the first ball of the chase leaves the rest alone');
+  E.undo(m);assert.equal(m.status,'inningsBreak');assert.equal(m.innings.length,1);assert.equal(m.innings[0].events.length,6);
+  // The start of the first innings too.
+  ({m}=club());E.beginInnings(m,'P0','P1','P5');E.undo(m);assert.equal(m.status,'scheduled');assert.equal(m.innings.length,0);assert.equal(E.canUndo(m),false);
+  // An injury replacement followed by a retirement: undo takes back the retirement first, then the replacement.
+  ({m}=club());E.beginInnings(m,'P0','P1','P5');E.score(m,{batRuns:0});
+  E.injuredBowler(m,'P6');const replaced=clone(m);E.retire(m,'P0',true);
+  E.undo(m);assert.deepEqual(m,replaced);assert.equal(inn(m).bowlerID,'P6');
+  E.undo(m);assert.equal(inn(m).bowlerID,'P5');assert.equal(inn(m).bowlerChanges,undefined);
+  // And the other way round: retirement first, then the replacement.
+  E.retire(m,'P0',true);const retired=clone(m);E.injuredBowler(m,'P6');
+  E.undo(m);assert.deepEqual(m,retired);E.undo(m);assert.equal(inn(m).retirements.length,0);assert.equal(inn(m).strikerID,'P0');
+});
+test('fixing an over’s bowler respects the bowling limit and whoever kept wicket during that over',()=>{
+  const {state,m}=club(11,20);E.beginInnings(m,'P0','P1','P11');
+  const order=['P11','P12','P11','P12','P11','P12','P11','P12','P13'];
+  order.forEach((b,o)=>{if(o)E.selectBowler(m,b);for(let n=0;n<6;n++)E.score(m,{batRuns:0});});
+  const before=clone(m);
+  assert.throws(()=>E.replaceOverBowler(clone(m),8,'P11'),/over the limit.*Maximum 4 overs/);
+  E.replaceOverBowler(m,8,'P14');assert.doesNotThrow(()=>validateState_(clone(state)));
+  assert.equal(E.bowling(inn(m),'P14').balls,6);assert.equal(E.bowling(before.innings[0],'P13').balls,6);
+  // The keeper changed during the current over: the new keeper can't be given that over.
+  const {m:k}=club();E.beginInnings(k,'P0','P1','P5');E.score(k,{batRuns:0});E.changeKeeper(k,'P7');E.score(k,{batRuns:0});
+  assert.throws(()=>E.replaceOverBowler(clone(k),0,'P7'),/keeping wicket during this over/);
+  E.replaceOverBowler(k,0,'P8');assert.equal(inn(k).bowlerID,'P8');
+});
+test('a small squad shares the overs so there is always someone to bowl; a full side keeps a fifth each',()=>{
+  // Five-a-side, 5 overs: a fifth each (1 over) would leave nobody for the fifth over with one player keeping.
+  const {state,m}=club(5,5);E.beginInnings(m,'P0','P1','P5');E.changeKeeper(m,'P9');
+  assert.deepEqual(E.bowlingLimit(m),{base:1,extra:1});
+  const can=()=>E.roster(m,'TB').filter(p=>{try{E.selectBowler(clone(m),p);return true;}catch(e){return false;}});
+  for(let o=1;o<5;o++){for(let n=0;n<6;n++)E.score(m,{batRuns:0});const next=can();assert.ok(next.length,'someone can bowl over '+(o+1));E.selectBowler(m,next[0]);}
+  for(let n=0;n<6;n++)E.score(m,{batRuns:0});assert.equal(m.status,'inningsBreak');
+  assert.ok(Object.values(E.bowlerOvers(m.innings[0])).every(n=>n<=2));assert.doesNotThrow(()=>validateState_(clone(state)));
+  // Eleven-a-side keeps cricket's rule exactly.
+  assert.deepEqual(E.bowlingLimit(club(11,20).m),{base:4,extra:0});
+  assert.deepEqual(E.bowlingLimit(club(11,22).m),{base:4,extra:2});
+  assert.deepEqual(E.bowlingLimit(club(8,10).m),{base:2,extra:0});
+  // Two-a-side, 4 overs: the two share them, two each.
+  assert.deepEqual(E.bowlingLimit(club(2,4).m),{base:2,extra:0});
+  // Under 5 overs it is one over each, for as many bowlers as it takes: an injured bowler can be replaced in the last over.
+  const short=club(11,3).m;assert.deepEqual(E.bowlingLimit(short),{base:1,extra:0});
+  E.beginInnings(short,'P0','P1','P11');for(let n=0;n<6;n++)E.score(short,{batRuns:0});E.selectBowler(short,'P12');for(let n=0;n<6;n++)E.score(short,{batRuns:0});
+  E.selectBowler(short,'P13');E.score(short,{batRuns:0});E.injuredBowler(short,'P14');assert.equal(E.currentInnings(short).bowlerID,'P14');
+  assert.throws(()=>E.injuredBowler(clone(short),'P11'),/Maximum 1 over per bowler/);
 });
 test('a correction that makes a later ball impossible is refused and changes nothing',()=>{
   const {m}=club(5,1);E.beginInnings(m,'P0','P1','P5');
@@ -371,4 +451,58 @@ test('the result counts for captains: a win earns clearly more than a loss costs
   E.beginInnings(m,'P6','P7','P0');for(let k=0;k<6;k++)E.score(m,{batRuns:0});E.endInnings(m);   // Alpha (P0) wins by 6 runs
   const imp=Object.fromEntries(impacts_(m,{}).map(i=>[i.id,i]));
   assert.ok(Math.abs(imp.P0.captaincy-2.5)<0.01&&Math.abs(imp.P11.captaincy+1)<0.01,'win '+imp.P0.captaincy.toFixed(2)+', loss '+imp.P11.captaincy.toFixed(2));
+});
+test('fixes and undo stay consistent with injury replacements and retirements around them',()=>{
+  const dots=(m,n)=>{for(let k=0;k<n;k++)E.score(m,{batRuns:0});};
+  // A retirement, then the over's bowler is fixed: undoing the retirement must bring back the corrected bowler.
+  let {state,m}=club(11,20);E.beginInnings(m,'P0','P1','P11');dots(m,2);
+  E.retire(m,'P0',true);E.selectBatter(m,'P2',true);E.replaceOverBowler(m,0,'P12');
+  E.undo(m);assert.equal(inn(m).bowlerID,'P12');assert.equal(inn(m).strikerID,'P0');dots(m,1);
+  assert.doesNotThrow(()=>validateState_(clone(state)));
+  // An injury replacement who hasn't bowled yet survives a correction to an earlier ball.
+  ({state,m}=club(11,20));E.beginInnings(m,'P0','P1','P11');dots(m,3);
+  E.injuredBowler(m,'P13');E.rescore(m,inn(m).events[1].id,{batRuns:4});
+  assert.equal(inn(m).bowlerID,'P13');dots(m,3);assert.doesNotThrow(()=>validateState_(clone(state)));
+  // ...and a correction that would move the over's end while that replacement is pending is refused.
+  ({state,m}=club(11,20));E.beginInnings(m,'P0','P1','P11');dots(m,3);E.injuredBowler(m,'P13');
+  assert.throws(()=>E.rescore(m,inn(m).events[1].id,{extra:'wide',extraRuns:1}),/Undo that replacement first/);
+  // A replacement about to bowl counts towards the limit when another over is given to them (5 overs: one each).
+  ({state,m}=club(11,5));E.beginInnings(m,'P0','P1','P11');dots(m,6);E.selectBowler(m,'P12');dots(m,1);E.injuredBowler(m,'P13');
+  assert.throws(()=>E.replaceOverBowler(clone(m),0,'P13'),/over the limit/);
+  // The replaced bowler takes the gloves, then the replacement is undone: he bowls again, so he isn't keeping.
+  ({state,m}=club(11,20));E.beginInnings(m,'P0','P1','P11');dots(m,2);E.injuredBowler(m,'P13');E.changeKeeper(m,'P11');
+  E.undo(m);assert.equal(inn(m).bowlerID,'P11');assert.notEqual(E.keeperID(inn(m)),'P11');
+  // A bowler who went off injured can't be the "replacement" later in the same over; undo is how to put him back.
+  ({state,m}=club(11,20));E.beginInnings(m,'P0','P1','P11');dots(m,2);E.injuredBowler(m,'P13');
+  assert.throws(()=>E.injuredBowler(m,'P11'),/went off injured in this over/);
+  // A neighbouring over shared after an injury: the finisher of the over before can't be given this one.
+  ({state,m}=club(11,20));E.beginInnings(m,'P0','P1','P11');dots(m,3);E.injuredBowler(m,'P13');dots(m,3);E.selectBowler(m,'P12');dots(m,6);
+  assert.throws(()=>E.replaceOverBowler(clone(m),1,'P13'),/two overs in a row/);
+  // ...nor the over that has been assigned but not started yet.
+  E.selectBowler(m,'P14');E.score(m,{batRuns:0});E.injuredBowler(m,'P15');for(let k=0;k<5;k++)E.score(m,{batRuns:0});E.selectBowler(m,'P16');
+  assert.throws(()=>E.replaceOverBowler(clone(m),3,'P15'),/two overs in a row/);E.replaceOverBowler(m,3,'P17');assert.equal(inn(m).bowlerID,'P17');
+  // Correcting the last ball of a finished over to a no ball reopens it for the same bowler, with no bowling-change credit.
+  ({state,m}=club(11,20));E.beginInnings(m,'P0','P1','P11');dots(m,6);E.selectBowler(m,'P12');dots(m,6);E.selectBowler(m,'P13');
+  E.rescore(m,inn(m).events[11].id,{extra:'noBall',extraRuns:1});
+  assert.equal(inn(m).bowlerID,'P12');E.score(m,{batRuns:0});
+  assert.equal(inn(m).events.at(-1).delivery.captainCredit,undefined);assert.equal(inn(m).bowlerID,null);
+  assert.doesNotThrow(()=>validateState_(clone(state)));
+  // The winning run and the last wicket on the same ball: still "by 1 wicket", never 0.
+  ({state,m}=club(2,1));E.beginInnings(m,'P0','P1','P2');E.score(m,{batRuns:1});dots(m,5);
+  E.beginInnings(m,'P2','P3','P0');E.score(m,{batRuns:1});E.score(m,{batRuns:1,wicket:'runOut',dismissedPlayerID:'P2'});
+  assert.equal(m.status,'completed');assert.equal(E.result(m,id=>id),'TB won by 1 wicket');
+});
+test('a fielder’s stat line shows runs saved, so an award for fielding alone is never blank',()=>{
+  const {m}=club();E.beginInnings(m,'P0','P1','P5');
+  E.score(m,{batRuns:1,fielding:{playerID:'P7',kind:'stop',runsSaved:3}});E.score(m,{batRuns:0,fielding:{playerID:'P7',kind:'brilliantStop',runsSaved:1}});
+  E.score(m,{batRuns:0,fielding:{playerID:'P8',kind:'stop',runsSaved:0}});
+  E.score(m,{batRuns:0,fielding:{playerID:'P9',kind:'droppedCatch'}});
+  assert.equal(E.statLine(m,'P7'),'4 saved');assert.equal(E.statLine(m,'P8'),'1 stop');assert.equal(E.statLine(m,'P9'),'1 dropped');assert.equal(E.statLine(m,'P6'),'');
+});
+test('Top performers are only players with positive impact',()=>{
+  const {m}=club(5,1);E.beginInnings(m,'P0','P1','P5');for(let n=0;n<6;n++)E.score(m,{batRuns:1});
+  E.beginInnings(m,'P5','P6','P0');for(let n=0;n<2;n++)E.score(m,{batRuns:4});
+  const impacts=[{id:'P5',total:9,batting:9,bowling:0,fielding:0},{id:'P0',total:2,batting:2,bowling:0,fielding:0},{id:'P6',total:1,batting:1,bowling:0,fielding:0},{id:'P1',total:-3,batting:-3,bowling:0,fielding:0}];
+  const top=E.awards(m,impacts).filter(a=>a.key==='top').map(a=>a.id);
+  assert.ok(!top.includes('P1'),'a negative impact is never a top performance');
 });
