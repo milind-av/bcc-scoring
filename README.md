@@ -1,6 +1,6 @@
 # BCC Scoring APP
 
-**Designed and built by Milind Patel.** Ball-by-ball cricket scoring for the BCC club: a phone-first web app, live public scorecards, and explainable player, MVP and captaincy ratings.
+Ball-by-ball cricket scoring for the BCC club: a phone-first web app, live public scorecards, and explainable player, MVP and captaincy ratings.
 
 Live app: https://bcc-scoring.bcc-scoring-club.workers.dev/app/
 
