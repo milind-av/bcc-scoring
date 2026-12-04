@@ -494,18 +494,35 @@
   function playersView() {
     const add = canManage() ? '<a class="btn full" href="#/edit-player">＋ Add player</a>' : '';
     if (!players().length) return add + empty('No players yet', canManage() ? 'Add players with just their names. Mobile numbers are optional and private.' : 'Players the club adds will appear here.');
-    const list = players().slice().sort((x, y) => x.name.localeCompare(y.name)), groups = {};
+    const sortKey = PLAYER_SORTS.some(([k]) => k === ui.playerSort) ? ui.playerSort : '', value = sortKey ? sortValues(sortKey) : {};
+    const byName = (x, y) => x.name.localeCompare(y.name);
+    // Sorted by a rating: one ranked list, best first; players with no matches yet go last, A–Z.
+    const list = players().slice().sort(sortKey ? (x, y) => (value[y.id] ?? -Infinity) - (value[x.id] ?? -Infinity) || byName(x, y) : byName), groups = {};
     list.forEach(p => (groups[letterOf(p.name)] = groups[letterOf(p.name)] || []).push(p));
     const stats = ui.statTable = playerStatTable();
-    const row = p => { const r = rating(p.id), c = stats.rows[p.id]; return '<a class="item" data-name="' + esc(p.name.toLowerCase()) + '" data-letter="' + letterOf(p.name) + '" data-cat="' + category(p) + '" data-role="' + esc(p.specialty) + '" data-played="' + r.matches + '" data-teams="' + esc(teams().filter(t => t.playerIDs.includes(p.id)).map(t => t.id).join(' ')) + '"' +
-      Object.entries(c.data).map(([k, v]) => ' data-' + k + '="' + v + '"').join('') + ' href="#/p/' + esc(p.id) + '"><span class="badge" style="background:color-mix(in srgb,var(--green) 12%,transparent);color:var(--green)">' + esc(initials(p.name)) + '</span><div class="grow"><strong>' + esc(p.name) + '</strong><span class="tiny">' + ((p.invitee ? 'Invitee · ' : isRegular(p) ? 'Regular · ' : '')) + esc(p.specialty) + ' · ' + r.matches + ' match' + (r.matches === 1 ? '' : 'es') + '</span>' +
-      '<span class="tiny statline bat" hidden>' + esc(c.batText) + '</span><span class="tiny statline bowl" hidden>' + esc(c.bowlText) + '</span></div><span class="chev">›</span></a>'; };
-    const strip = list.length > 12;
+    const shown = v => v == null ? '–' : sortKey === 'impact' ? (v > 0 ? '+' : '') + fmt(v, 1) : fmt(v, 1);
+    const row = p => { const r = rating(p.id), c = stats.rows[p.id]; return '<a class="item' + (sortKey ? ' ranked' : '') + '" data-name="' + esc(p.name.toLowerCase()) + '" data-letter="' + letterOf(p.name) + '" data-cat="' + category(p) + '" data-role="' + esc(p.specialty) + '" data-played="' + r.matches + '" data-teams="' + esc(teams().filter(t => t.playerIDs.includes(p.id)).map(t => t.id).join(' ')) + '"' +
+      Object.entries(c.data).map(([k, v]) => ' data-' + k + '="' + v + '"').join('') + ' href="#/p/' + esc(p.id) + '"><span class="badge' + (sortKey ? ' rank' : '') + '" style="background:color-mix(in srgb,var(--green) 12%,transparent);color:var(--green)">' + (sortKey ? '' : esc(initials(p.name))) + '</span><div class="grow"><strong>' + esc(p.name) + '</strong><span class="tiny">' + ((p.invitee ? 'Invitee · ' : isRegular(p) ? 'Regular · ' : '')) + esc(p.specialty) + ' · ' + r.matches + ' match' + (r.matches === 1 ? '' : 'es') + '</span>' +
+      '<span class="tiny statline bat" hidden>' + esc(c.batText) + '</span><span class="tiny statline bowl" hidden>' + esc(c.bowlText) + '</span></div>' +
+      (sortKey ? '<span class="metric"><b>' + shown(value[p.id]) + '</b><small>' + PLAYER_SORTS.find(([k]) => k === sortKey)[2] + '</small></span>' : '') + '<span class="chev">›</span></a>'; };
+    const strip = !sortKey && list.length > 12;
     return add + '<div data-form class="searchbar' + (strip ? ' with-az' : '') + '"><input type="search" id="player-search" placeholder="Search ' + list.length + ' players" autocomplete="off" enterkeyhint="go" aria-label="Search players by name" value="' + esc(ui.playerSearch || '') + '"></div>' +
       playerFilters(strip) +
-      '<div class="card list' + (strip ? ' with-az' : '') + '" id="player-list">' + ALPHABET.filter(L => groups[L]).map(L => '<div class="letter" id="letter-' + L + '" data-letter="' + L + '">' + L + '</div>' + groups[L].map(row).join('')).join('') +
+      '<div class="card list' + (strip ? ' with-az' : '') + '" id="player-list">' + (sortKey ? list.map(row).join('') : ALPHABET.filter(L => groups[L]).map(L => '<div class="letter" id="letter-' + L + '" data-letter="' + L + '">' + L + '</div>' + groups[L].map(row).join('')).join('')) +
       '<div class="tiny" id="player-none" hidden>No players match that search.</div></div>' +
       (strip ? '<nav class="az" id="az" aria-label="Jump to a letter">' + ALPHABET.map(L => '<span data-az="' + L + '">' + L + '</span>').join('') + '</nav><div class="az-bubble" id="az-bubble" hidden></div>' : '');
+  }
+  // Sort orders for the Players list: [key, menu label, short label shown beside each player].
+  const PLAYER_SORTS = [['impact', 'Average impact', 'avg impact'], ['career', 'Career rating', 'career']];
+  // Average impact = mean of the player's match impact over every completed match they played, so each game counts
+  // equally (the career rating leans on recent form). Career = the current career rating. No matches → no value.
+  function sortValues(key) {
+    const s = season(), out = {};
+    if (key === 'career') { players().forEach(p => { if (rating(p.id).matches) out[p.id] = rating(p.id).career; }); return out; }
+    const sum = {}, n = {};
+    matches().filter(m => m.status === 'completed').forEach(m => (s.matches[m.id] ? s.matches[m.id].impacts : []).forEach(i => { sum[i.id] = (sum[i.id] || 0) + (i.total || 0); n[i.id] = (n[i.id] || 0) + 1; }));
+    Object.keys(n).forEach(id => { out[id] = sum[id] / n[id]; });
+    return out;
   }
   // Filters: squad list, team, matches played and role. Each is a pill-shaped dropdown; "Clear" resets them.
   const PLAYER_FILTERS = () => [
@@ -572,7 +589,9 @@
   };
   function playerFilters(strip) {
     const f = ui.playerFilter = ui.playerFilter || {};
-    return '<div class="filters' + (strip ? ' with-az' : '') + '">' + PLAYER_FILTERS().filter(([, , opts]) => opts.length).map(([k, label, opts]) =>
+    return '<div class="filters' + (strip ? ' with-az' : '') + '">' +
+      '<select class="fchip sort' + (ui.playerSort ? ' on' : '') + '" data-psort aria-label="Sort players"><option value="">Sort: A–Z</option>' + PLAYER_SORTS.map(([k, t]) => '<option value="' + k + '"' + (ui.playerSort === k ? ' selected' : '') + '>Sort: ' + t + '</option>').join('') + '</select>' +
+      PLAYER_FILTERS().filter(([, , opts]) => opts.length).map(([k, label, opts]) =>
       '<select class="fchip' + (f[k] ? ' on' : '') + '" data-pf="' + k + '" aria-label="Filter by ' + label.toLowerCase() + '"><option value="">' + label + '</option>' + opts.map(([v, t]) => '<option value="' + esc(v) + '"' + (f[k] === v ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>').join('') +
       statFilters(f) +
       '<div class="filters-meta" id="pf-meta" hidden><span class="tiny" id="player-count"></span><button type="button" class="fchip clear" data-act="pf-clear" id="pf-clear">Clear filters</button></div></div>';
@@ -613,7 +632,7 @@
     box.querySelectorAll('.statline.bowl').forEach(x => { x.hidden = !bowlOn; });
     const all = box.querySelectorAll('a.item');
     let shown = 0;
-    all.forEach(a => { const ok = passes(a) && nameMatches(a.dataset.name, words); a.hidden = !ok; if (ok) { shown++; present[a.dataset.letter] = true; } });
+    all.forEach(a => { const ok = passes(a) && nameMatches(a.dataset.name, words); a.hidden = !ok; if (ok) { shown++; present[a.dataset.letter] = true; if (a.classList.contains('ranked')) a.querySelector('.badge').textContent = shown; } });
     box.querySelectorAll('.letter').forEach(h => { h.hidden = !present[h.dataset.letter]; });
     $('player-none').hidden = shown > 0;
     $('player-none').textContent = Object.values(f).some(Boolean) ? 'No players match these filters.' : 'No players match that search.';
@@ -645,6 +664,7 @@
   document.addEventListener('pointerup', azEnd); document.addEventListener('pointercancel', azEnd);
   document.addEventListener('input', e => { if (e.target.id === 'player-search') { ui.playerSearch = e.target.value; filterPlayers(); window.scrollTo(0, 0); } });
   document.addEventListener('toggle', e => { if (e.target.id === 'pf-stats') ui.pfStatsOpen = e.target.open; }, true);
+  document.addEventListener('change', e => { if (e.target.dataset && 'psort' in e.target.dataset) { ui.playerSort = e.target.value; render(); return; } });
   document.addEventListener('change', e => { const k = e.target.dataset && e.target.dataset.pf; if (k) { ui.playerFilter = ui.playerFilter || {}; ui.playerFilter[k] = e.target.value; filterPlayers(); } });
   document.addEventListener('keydown', e => { if (e.target.id === 'player-search' && e.key === 'Enter') { const first = document.querySelector('#player-list a.item:not([hidden])'); if (first) location.hash = first.getAttribute('href'); } });
   function playerView(r) {
