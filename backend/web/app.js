@@ -240,7 +240,54 @@
     const eligible = teams().filter(t => t.playerIDs.length >= 2);
     const add = canManage() ? (eligible.length >= 2 ? '<a class="btn full" href="#/new">＋ New match</a>' : '<div class="alert">Create two teams with at least two players each to start a match. <a href="#/teams">Go to Teams</a></div>') : '';
     if (!matches().length) return add + empty('No matches yet', canManage() ? 'Create teams, then start your first match.' : 'Matches the club creates will appear here.');
-    return add + matches().map(matchCard).join('');
+    const f = ui.matchFilter = ui.matchFilter || {}, sortKey = MATCH_SORTS.some(([k]) => k === ui.matchSort) ? ui.matchSort : 'new';
+    const shown = matches().filter(m => matchPasses(m, f)).sort(MATCH_SORTS.find(([k]) => k === sortKey)[2]);
+    const open = ui.matchOpen = ui.matchOpen || { active: true, history: true }, filtered = Object.values(f).some(Boolean);
+    const section = (key, label, list, none) => '<details class="msection" data-msec="' + key + '"' + (open[key] ? ' open' : '') + '><summary>' + label + ' <span class="count">' + list.length + '</span></summary>' +
+      (list.length ? list.map(matchCard).join('') : '<div class="tiny msection-none">' + (filtered ? 'No ' + label.toLowerCase() + ' matches match these filters.' : none) + '</div>') + '</details>';
+    return add + matchFilters(f, sortKey, shown.length) +
+      section('active', 'Active', shown.filter(m => m.status !== 'completed'), 'No live or upcoming matches.') +
+      section('history', 'History', shown.filter(m => m.status === 'completed'), 'No completed matches yet.');
+  }
+  // Sort orders for the Matches page: [key, label, compare]. Newest first is the default.
+  const matchRuns = m => m.innings.reduce((n, inn) => n + E.runs(inn), 0);
+  const MATCH_SORTS = [
+    ['new', 'Newest first', (a, b) => b.date - a.date],
+    ['old', 'Oldest first', (a, b) => a.date - b.date],
+    ['runs', 'Highest scoring', (a, b) => matchRuns(b) - matchRuns(a) || b.date - a.date],
+    ['title', 'Title A–Z', (a, b) => a.title.localeCompare(b.title, undefined, { numeric: true }) || b.date - a.date]];
+  const monthKey = m => { const d = new Date(m.date * 1000); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+  const inXI = (m, id) => m.teamAPlayers.includes(id) || m.teamBPlayers.includes(id);
+  function matchPasses(m, f) {
+    return (!f.team || m.teamAID === f.team || m.teamBID === f.team) &&
+      (!f.winner || (f.winner === 'tie' ? m.status === 'completed' && !E.winnerID(m) : E.winnerID(m) === f.winner)) &&
+      (!f.player || inXI(m, f.player)) && (!f.captain || m.teamACaptainID === f.captain || m.teamBCaptainID === f.captain) &&
+      (!f.month || monthKey(m) === f.month) && (!f.venue || (m.venue || '') === f.venue);
+  }
+  // Every filter's choices come from the matches themselves; a filter with fewer than two choices is left out.
+  function matchFilterDefs() {
+    const all = matches(), done = all.filter(m => m.status === 'completed'), byName = (a, b) => a[1].localeCompare(b[1]);
+    const teamIDs = [...new Set(all.flatMap(m => [m.teamAID, m.teamBID]))];
+    const people = ids => [...new Set(ids)].filter(id => player(id)).map(id => [id, player(id).name]).sort(byName);
+    const months = [...new Set(all.map(monthKey))].sort().reverse().map(k => [k, new Date(+k.slice(0, 4), +k.slice(5) - 1, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })]);
+    const winners = teamIDs.filter(id => done.some(m => E.winnerID(m) === id)).map(id => [id, teamName(id) + ' won']).concat(done.some(m => !E.winnerID(m)) ? [['tie', 'Tied']] : []);
+    return [
+      ['team', 'Team', teamIDs.map(id => [id, teamName(id)]).sort(byName)],
+      ['winner', 'Winner', winners],
+      ['player', 'Player', people(all.flatMap(m => m.teamAPlayers.concat(m.teamBPlayers)))],
+      ['captain', 'Captain', people(all.flatMap(m => [m.teamACaptainID, m.teamBCaptainID]).filter(Boolean))],
+      ['month', 'Month', months],
+      ['venue', 'Venue', [...new Set(all.map(m => m.venue || ''))].filter(Boolean).sort().map(v => [v, v])]]
+      // Leave out a filter none of whose choices would narrow the list (e.g. Team when the same two teams play every match).
+      .filter(([k, , opts]) => opts.length >= 2 && opts.some(([v]) => all.some(m => !matchPasses(m, { [k]: v }))));
+  }
+  function matchFilters(f, sortKey, count) {
+    const filtered = Object.values(f).some(Boolean);
+    return '<div class="filters mfilters"><select class="fchip sort' + (sortKey !== 'new' ? ' on' : '') + '" data-msort aria-label="Sort matches">' +
+      MATCH_SORTS.map(([k, t]) => '<option value="' + k + '"' + (k === sortKey ? ' selected' : '') + '>Sort: ' + t + '</option>').join('') + '</select>' +
+      matchFilterDefs().map(([k, label, opts]) => '<select class="fchip' + (f[k] ? ' on' : '') + '" data-mf="' + k + '" aria-label="Filter by ' + label.toLowerCase() + '"><option value="">' + label + '</option>' +
+        opts.map(([v, t]) => '<option value="' + esc(v) + '"' + (f[k] === v ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>').join('') +
+      (filtered ? '<div class="filters-meta"><span class="tiny">' + count + ' of ' + matches().length + ' matches</span><button type="button" class="fchip clear" data-act="mf-clear">Clear filters</button></div>' : '') + '</div>';
   }
   function matchCard(m) {
     const rows = [m.teamAID, m.teamBID].map(id => {
@@ -665,6 +712,13 @@
   document.addEventListener('input', e => { if (e.target.id === 'player-search') { ui.playerSearch = e.target.value; filterPlayers(); window.scrollTo(0, 0); } });
   document.addEventListener('toggle', e => { if (e.target.id === 'pf-stats') ui.pfStatsOpen = e.target.open; }, true);
   document.addEventListener('change', e => { if (e.target.dataset && 'psort' in e.target.dataset) { ui.playerSort = e.target.value; render(); return; } });
+  document.addEventListener('change', e => {
+    const d = e.target.dataset || {};
+    if ('msort' in d) { ui.matchSort = e.target.value; render(); }
+    else if (d.mf) { ui.matchFilter = ui.matchFilter || {}; ui.matchFilter[d.mf] = e.target.value; render(); }
+  });
+  // Remember which Matches sections are collapsed ('toggle' doesn't bubble, so listen while capturing).
+  document.addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.msec; if (k) { ui.matchOpen = ui.matchOpen || { active: true, history: true }; ui.matchOpen[k] = e.target.open; } }, true);
   document.addEventListener('change', e => { const k = e.target.dataset && e.target.dataset.pf; if (k) { ui.playerFilter = ui.playerFilter || {}; ui.playerFilter[k] = e.target.value; filterPlayers(); } });
   document.addEventListener('keydown', e => { if (e.target.id === 'player-search' && e.key === 'Enter') { const first = document.querySelector('#player-list a.item:not([hidden])'); if (first) location.hash = first.getAttribute('href'); } });
   function playerView(r) {
@@ -1090,6 +1144,7 @@
     'delete-account': () => confirmSheet('Delete member account?', 'This removes your Google membership and signs you out everywhere. The app owner can invite you again.', 'Delete my account', async () => { try { await call('deleteAccount'); S.email = null; await signOut(); } catch (e) { toast(e.message); } }, true),
     tab: d => { ui.tab[d.id] = d.tab; render(); },
     'pf-clear': () => { ui.playerFilter = {}; render(); },
+    'mf-clear': () => { ui.matchFilter = {}; render(); },
     pick: d => { ui.form[d.field] = ui.form[d.field] === d.id ? '' : d.id; render(); },
     toggle: (d, el) => { ui.form[d.field] = el.checked; },
     begin: d => { const f = ui.form; if (updateMatch(d.id, m => { E.beginInnings(m, f.striker, f.nonStriker, f.bowler); if (f.keeper) E.changeKeeper(m, f.keeper); })) ui.form = {}; render(); },
