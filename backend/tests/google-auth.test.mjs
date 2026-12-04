@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {verifyGoogleIDToken} from '../worker/google-auth.mjs';
+const enc=value=>Buffer.from(typeof value==='string'?value:JSON.stringify(value)).toString('base64url');
+const now=1800000000,env={GOOGLE_WEB_CLIENT_ID:'web.apps.googleusercontent.com',GOOGLE_IOS_CLIENT_ID:'ios.apps.googleusercontent.com'};
+const pair=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
+const jwk={...await crypto.subtle.exportKey('jwk',pair.publicKey),kid:'test-key',alg:'RS256',use:'sig'};
+const claims={iss:'https://accounts.google.com',aud:env.GOOGLE_WEB_CLIENT_ID,azp:env.GOOGLE_IOS_CLIENT_ID,sub:'123456789',email:'member@gmail.com',email_verified:true,iat:now-10,exp:now+3600};
+async function token(payload=claims,header={alg:'RS256',kid:'test-key'}){const data=enc(header)+'.'+enc(payload),sig=await crypto.subtle.sign('RSASSA-PKCS1-v1_5',pair.privateKey,new TextEncoder().encode(data));return data+'.'+Buffer.from(sig).toString('base64url');}
+const opts={keys:[jwk],now};
+test('Google OIDC verifies real RS256 signatures, intended audience and verified email',async()=>{assert.deepEqual(await verifyGoogleIDToken(await token(),env,opts),{sub:'123456789',email:'member@gmail.com'});assert.equal((await verifyGoogleIDToken(await token({...claims,email:'member@club.org',hd:'club.org'}),env,opts)).email,'member@club.org');});
+test('forged, expired, wrong-audience, wrong-issuer and unverified identities are rejected',async()=>{for(const patch of [{aud:'attacker.apps.googleusercontent.com'},{iss:'https://attacker.example'},{exp:now-1},{iat:now+600},{email_verified:false},{azp:'attacker.apps.googleusercontent.com'},{sub:'not-a-google-id'},{nbf:now+600}])await assert.rejects(()=>token({...claims,...patch}).then(t=>verifyGoogleIDToken(t,env,opts)),e=>e.hccCode==='UNAUTHORIZED');const t=await token();const pieces=t.split('.');pieces[1]=enc({...claims,email:'owner@gmail.com'});await assert.rejects(()=>verifyGoogleIDToken(pieces.join('.'),env,opts),e=>e.hccCode==='UNAUTHORIZED');});
+test('unsigned tokens, unknown signing keys and non-authoritative email domains are rejected',async()=>{await assert.rejects(()=>token(claims,{alg:'none',kid:'test-key'}).then(t=>verifyGoogleIDToken(t,env,opts)),e=>e.hccCode==='UNAUTHORIZED');await assert.rejects(()=>token(claims,{alg:'RS256',kid:'unknown'}).then(t=>verifyGoogleIDToken(t,env,opts)),e=>e.hccCode==='UNAUTHORIZED');await assert.rejects(()=>token({...claims,email:'user@example.org'}).then(t=>verifyGoogleIDToken(t,env,opts)),e=>e.hccCode==='FORBIDDEN');});

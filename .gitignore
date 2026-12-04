@@ -1,0 +1,33 @@
+.DS_Store
+/.build
+/Packages
+xcuserdata/
+DerivedData/
+.swiftpm/configuration/registries.json
+.swiftpm/xcode/package.xcworkspace/contents.xcworkspacedata
+.netrc
+
+# Credentials, local databases and deployment state
+.local/
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+!.env.example
+.wrangler/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.db
+*.log
+Configuration/Google.local.xcconfig
+
+__pycache__/
+*.pyc
+
+# Not for the public repo: club records, finances, local tooling
+.claude/
+docs/Old Matches/
+docs/HCC Expenses.xlsx
+preview/
+node_modules/

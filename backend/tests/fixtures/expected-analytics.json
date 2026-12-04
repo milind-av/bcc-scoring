@@ -1,0 +1,588 @@
+{
+  "ratings": {
+    "player-0": {
+      "batting": 49.58221965486776,
+      "bowling": 50,
+      "fielding": 50,
+      "matches": 1,
+      "career": 49.85090497668376,
+      "form": 49.55271493005129,
+      "mvpAwards": 0
+    },
+    "player-1": {
+      "batting": 50.64279627397002,
+      "bowling": 50.310324256664885,
+      "fielding": 50,
+      "matches": 1,
+      "career": 50.599232336589495,
+      "form": 51.797697009768484,
+      "mvpAwards": 1
+    },
+    "player-2": {
+      "batting": 50.151176026660075,
+      "bowling": 49.48566727786864,
+      "fielding": 50,
+      "matches": 1,
+      "career": 49.863647416415695,
+      "form": 49.5909422492471,
+      "mvpAwards": 0
+    },
+    "player-3": {
+      "batting": 50,
+      "bowling": 50,
+      "fielding": 50.65999257124626,
+      "matches": 1,
+      "career": 50.22737513876616,
+      "form": 50.68212541629848,
+      "mvpAwards": 0
+    },
+    "player-4": {
+      "batting": 50,
+      "bowling": 50,
+      "fielding": 50,
+      "matches": 1,
+      "career": 50,
+      "form": 50,
+      "mvpAwards": 0
+    },
+    "player-5": {
+      "batting": 50,
+      "bowling": 50,
+      "fielding": 50,
+      "matches": 1,
+      "career": 50,
+      "form": 50,
+      "mvpAwards": 0
+    },
+    "player-6": {
+      "batting": 49.97043901046668,
+      "bowling": 50,
+      "fielding": 50,
+      "matches": 1,
+      "career": 50.06891546163816,
+      "form": 50.20674638491448,
+      "mvpAwards": 0
+    },
+    "player-7": {
+      "batting": 50.48525695345729,
+      "bowling": 50.04188262566954,
+      "fielding": 50,
+      "matches": 1,
+      "career": 50.30798891510431,
+      "form": 50.92396674531293,
+      "mvpAwards": 0
+    },
+    "player-8": {
+      "batting": 50,
+      "bowling": 49.79035009327778,
+      "fielding": 50,
+      "matches": 1,
+      "career": 49.91931787021921,
+      "form": 49.75795361065763,
+      "mvpAwards": 0
+    },
+    "player-9": {
+      "batting": 50,
+      "bowling": 50,
+      "fielding": 50.279070384949875,
+      "matches": 1,
+      "career": 50.09711209690682,
+      "form": 50.291336290720466,
+      "mvpAwards": 0
+    },
+    "player-10": {
+      "batting": 50,
+      "bowling": 50,
+      "fielding": 50,
+      "matches": 1,
+      "career": 50,
+      "form": 50,
+      "mvpAwards": 0
+    },
+    "player-11": {
+      "batting": 50,
+      "bowling": 50,
+      "fielding": 50,
+      "matches": 1,
+      "career": 50,
+      "form": 50,
+      "mvpAwards": 0
+    }
+  },
+  "matches": {
+    "fixture-match": {
+      "impacts": [
+        {
+          "id": "player-1",
+          "batting": 6.165000000000001,
+          "bowling": 2.867563732563733,
+          "fielding": 0,
+          "captaincy": 0,
+          "captainOpportunities": 0,
+          "ballsFaced": 6,
+          "ballsBowled": 6,
+          "fieldingChances": 0,
+          "runsSaved": 0,
+          "drops": 0,
+          "battingOpponent": 300,
+          "bowlingOpponent": 300,
+          "fieldingOpponent": 0,
+          "peerStrikeRate": 116.66666666666667,
+          "total": 9.032563732563734
+        },
+        {
+          "id": "player-3",
+          "batting": 0,
+          "bowling": 0,
+          "fielding": 5.554074074074073,
+          "captaincy": 0,
+          "captainOpportunities": 0,
+          "ballsFaced": 0,
+          "ballsBowled": 0,
+          "fieldingChances": 1,
+          "runsSaved": 4,
+          "drops": 0,
+          "battingOpponent": 0,
+          "bowlingOpponent": 0,
+          "fieldingOpponent": 50,
+          "peerStrikeRate": null,
+          "total": 5.554074074074073
+        },
+        {
+          "id": "player-7",
+          "batting": 3.667685185185184,
+          "bowling": 0.3830000000000007,
+          "fielding": 0,
+          "captaincy": 0,
+          "captainOpportunities": 0,
+          "ballsFaced": 8,
+          "ballsBowled": 6,
+          "fieldingChances": 0,
+          "runsSaved": 0,
+          "drops": 0,
+          "battingOpponent": 400,
+          "bowlingOpponent": 300,
+          "fieldingOpponent": 0,
+          "peerStrikeRate": 125,
+          "total": 4.050685185185185
+        },
+        {
+          "id": "player-6",
+          "batting": -0.37169071669071707,
+          "bowling": 0,
+          "fielding": 0,
+          "captaincy": 2.2944,
+          "captainOpportunities": 1,
+          "ballsFaced": 4,
+          "ballsBowled": 0,
+          "fieldingChances": 0,
+          "runsSaved": 0,
+          "drops": 0,
+          "battingOpponent": 200,
+          "bowlingOpponent": 0,
+          "fieldingOpponent": 0,
+          "peerStrikeRate": 162.5,
+          "total": 1.922709283309283
+        },
+        {
+          "id": "player-9",
+          "batting": 0,
+          "bowling": 0,
+          "fielding": 1.3999999999999995,
+          "captaincy": 0,
+          "captainOpportunities": 0,
+          "ballsFaced": 0,
+          "ballsBowled": 0,
+          "fieldingChances": 2,
+          "runsSaved": 0,
+          "drops": 1,
+          "battingOpponent": 0,
+          "bowlingOpponent": 0,
+          "fieldingOpponent": 100,
+          "peerStrikeRate": null,
+          "total": 1.3999999999999995
+        },
+        {
+          "id": "player-10",
+          "batting": 0,
+          "bowling": 0,
+          "fielding": 0,
+          "captaincy": 0,
+          "captainOpportunities": 0,
+          "ballsFaced": 0,
+          "ballsBowled": 0,
+          "fieldingChances": 0,
+          "runsSaved": 0,
+          "drops": 0,
+          "battingOpponent": 0,
+          "bowlingOpponent": 0,
+          "fieldingOpponent": 0,
+          "peerStrikeRate": null,
+          "total": 0
+        },
+        {
+          "id": "player-11",
+          "batting": 0,
+          "bowling": 0,
+          "fielding": 0,
+          "captaincy": 0,
+          "captainOpportunities": 0,
+          "ballsFaced": 0,
+          "ballsBowled": 0,
+          "fieldingChances": 0,
+          "runsSaved": 0,
+          "drops": 0,
+          "battingOpponent": 0,
+          "bowlingOpponent": 0,
+          "fieldingOpponent": 0,
+          "peerStrikeRate": null,
+          "total": 0
+        },
+        {
+          "id": "player-4",
+          "batting": 0,
+          "bowling": 0,
+          "fielding": 0,
+          "captaincy": 0,
+          "captainOpportunities": 0,
+          "ballsFaced": 0,
+          "ballsBowled": 0,
+          "fieldingChances": 0,
+          "runsSaved": 0,
+          "drops": 0,
+          "battingOpponent": 0,
+          "bowlingOpponent": 0,
+          "fieldingOpponent": 0,
+          "peerStrikeRate": null,
+          "total": 0
+        },
+        {
+          "id": "player-5",
+          "batting": 0,
+          "bowling": 0,
+          "fielding": 0,
+          "captaincy": 0,
+          "captainOpportunities": 0,
+          "ballsFaced": 0,
+          "ballsBowled": 0,
+          "fieldingChances": 0,
+          "runsSaved": 0,
+          "drops": 0,
+          "battingOpponent": 0,
+          "bowlingOpponent": 0,
+          "fieldingOpponent": 0,
+          "peerStrikeRate": null,
+          "total": 0
+        },
+        {
+          "id": "player-8",
+          "batting": 0,
+          "bowling": -1.7180000000000004,
+          "fielding": 0,
+          "captaincy": 0,
+          "captainOpportunities": 0,
+          "ballsFaced": 0,
+          "ballsBowled": 7,
+          "fieldingChances": 0,
+          "runsSaved": 0,
+          "drops": 0,
+          "battingOpponent": 0,
+          "bowlingOpponent": 350,
+          "fieldingOpponent": 0,
+          "peerStrikeRate": null,
+          "total": -1.7180000000000004
+        },
+        {
+          "id": "player-2",
+          "batting": 2.4375,
+          "bowling": -4.845351851851851,
+          "fielding": 0,
+          "captaincy": 0,
+          "captainOpportunities": 0,
+          "ballsFaced": 3,
+          "ballsBowled": 6,
+          "fieldingChances": 0,
+          "runsSaved": 0,
+          "drops": 0,
+          "battingOpponent": 150,
+          "bowlingOpponent": 300,
+          "fieldingOpponent": 0,
+          "peerStrikeRate": 166.66666666666669,
+          "total": -2.4078518518518512
+        },
+        {
+          "id": "player-0",
+          "batting": -7.120000000000001,
+          "bowling": 0,
+          "fielding": 0,
+          "captaincy": 2.0356888888888887,
+          "captainOpportunities": 1,
+          "ballsFaced": 3,
+          "ballsBowled": 0,
+          "fieldingChances": 0,
+          "runsSaved": 0,
+          "drops": 0,
+          "battingOpponent": 150,
+          "bowlingOpponent": 0,
+          "fieldingOpponent": 0,
+          "peerStrikeRate": 222.22222222222223,
+          "total": -5.084311111111113
+        }
+      ],
+      "changes": [
+        {
+          "id": "player-1",
+          "before": {
+            "batting": 50,
+            "bowling": 50,
+            "fielding": 50,
+            "matches": 0,
+            "career": 50,
+            "form": 50,
+            "mvpAwards": 0
+          },
+          "after": {
+            "batting": 50.64279627397002,
+            "bowling": 50.310324256664885,
+            "fielding": 50,
+            "matches": 1,
+            "career": 50.599232336589495,
+            "form": 51.797697009768484,
+            "mvpAwards": 1
+          }
+        },
+        {
+          "id": "player-3",
+          "before": {
+            "batting": 50,
+            "bowling": 50,
+            "fielding": 50,
+            "matches": 0,
+            "career": 50,
+            "form": 50,
+            "mvpAwards": 0
+          },
+          "after": {
+            "batting": 50,
+            "bowling": 50,
+            "fielding": 50.65999257124626,
+            "matches": 1,
+            "career": 50.22737513876616,
+            "form": 50.68212541629848,
+            "mvpAwards": 0
+          }
+        },
+        {
+          "id": "player-7",
+          "before": {
+            "batting": 50,
+            "bowling": 50,
+            "fielding": 50,
+            "matches": 0,
+            "career": 50,
+            "form": 50,
+            "mvpAwards": 0
+          },
+          "after": {
+            "batting": 50.48525695345729,
+            "bowling": 50.04188262566954,
+            "fielding": 50,
+            "matches": 1,
+            "career": 50.30798891510431,
+            "form": 50.92396674531293,
+            "mvpAwards": 0
+          }
+        },
+        {
+          "id": "player-6",
+          "before": {
+            "batting": 50,
+            "bowling": 50,
+            "fielding": 50,
+            "matches": 0,
+            "career": 50,
+            "form": 50,
+            "mvpAwards": 0
+          },
+          "after": {
+            "batting": 49.97043901046668,
+            "bowling": 50,
+            "fielding": 50,
+            "matches": 1,
+            "career": 50.06891546163816,
+            "form": 50.20674638491448,
+            "mvpAwards": 0
+          }
+        },
+        {
+          "id": "player-9",
+          "before": {
+            "batting": 50,
+            "bowling": 50,
+            "fielding": 50,
+            "matches": 0,
+            "career": 50,
+            "form": 50,
+            "mvpAwards": 0
+          },
+          "after": {
+            "batting": 50,
+            "bowling": 50,
+            "fielding": 50.279070384949875,
+            "matches": 1,
+            "career": 50.09711209690682,
+            "form": 50.291336290720466,
+            "mvpAwards": 0
+          }
+        },
+        {
+          "id": "player-10",
+          "before": {
+            "batting": 50,
+            "bowling": 50,
+            "fielding": 50,
+            "matches": 0,
+            "career": 50,
+            "form": 50,
+            "mvpAwards": 0
+          },
+          "after": {
+            "batting": 50,
+            "bowling": 50,
+            "fielding": 50,
+            "matches": 1,
+            "career": 50,
+            "form": 50,
+            "mvpAwards": 0
+          }
+        },
+        {
+          "id": "player-11",
+          "before": {
+            "batting": 50,
+            "bowling": 50,
+            "fielding": 50,
+            "matches": 0,
+            "career": 50,
+            "form": 50,
+            "mvpAwards": 0
+          },
+          "after": {
+            "batting": 50,
+            "bowling": 50,
+            "fielding": 50,
+            "matches": 1,
+            "career": 50,
+            "form": 50,
+            "mvpAwards": 0
+          }
+        },
+        {
+          "id": "player-4",
+          "before": {
+            "batting": 50,
+            "bowling": 50,
+            "fielding": 50,
+            "matches": 0,
+            "career": 50,
+            "form": 50,
+            "mvpAwards": 0
+          },
+          "after": {
+            "batting": 50,
+            "bowling": 50,
+            "fielding": 50,
+            "matches": 1,
+            "career": 50,
+            "form": 50,
+            "mvpAwards": 0
+          }
+        },
+        {
+          "id": "player-5",
+          "before": {
+            "batting": 50,
+            "bowling": 50,
+            "fielding": 50,
+            "matches": 0,
+            "career": 50,
+            "form": 50,
+            "mvpAwards": 0
+          },
+          "after": {
+            "batting": 50,
+            "bowling": 50,
+            "fielding": 50,
+            "matches": 1,
+            "career": 50,
+            "form": 50,
+            "mvpAwards": 0
+          }
+        },
+        {
+          "id": "player-8",
+          "before": {
+            "batting": 50,
+            "bowling": 50,
+            "fielding": 50,
+            "matches": 0,
+            "career": 50,
+            "form": 50,
+            "mvpAwards": 0
+          },
+          "after": {
+            "batting": 50,
+            "bowling": 49.79035009327778,
+            "fielding": 50,
+            "matches": 1,
+            "career": 49.91931787021921,
+            "form": 49.75795361065763,
+            "mvpAwards": 0
+          }
+        },
+        {
+          "id": "player-2",
+          "before": {
+            "batting": 50,
+            "bowling": 50,
+            "fielding": 50,
+            "matches": 0,
+            "career": 50,
+            "form": 50,
+            "mvpAwards": 0
+          },
+          "after": {
+            "batting": 50.151176026660075,
+            "bowling": 49.48566727786864,
+            "fielding": 50,
+            "matches": 1,
+            "career": 49.863647416415695,
+            "form": 49.5909422492471,
+            "mvpAwards": 0
+          }
+        },
+        {
+          "id": "player-0",
+          "before": {
+            "batting": 50,
+            "bowling": 50,
+            "fielding": 50,
+            "matches": 0,
+            "career": 50,
+            "form": 50,
+            "mvpAwards": 0
+          },
+          "after": {
+            "batting": 49.58221965486776,
+            "bowling": 50,
+            "fielding": 50,
+            "matches": 1,
+            "career": 49.85090497668376,
+            "form": 49.55271493005129,
+            "mvpAwards": 0
+          }
+        }
+      ]
+    }
+  }
+}

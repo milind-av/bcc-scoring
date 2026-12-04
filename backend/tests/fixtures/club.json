@@ -1,0 +1,555 @@
+{
+  "revision": 0,
+  "players": [
+    {
+      "id": "player-0",
+      "name": "Arjun Patel",
+      "phone": "+1 555 0100",
+      "specialty": "All-rounder"
+    },
+    {
+      "id": "player-1",
+      "name": "Rohan Shah",
+      "phone": "",
+      "specialty": "Bowler"
+    },
+    {
+      "id": "player-2",
+      "name": "Vikram Singh",
+      "phone": "",
+      "specialty": "All-rounder"
+    },
+    {
+      "id": "player-3",
+      "name": "Dev Mehta",
+      "phone": "",
+      "specialty": "Bowler"
+    },
+    {
+      "id": "player-4",
+      "name": "Kabir Rao",
+      "phone": "",
+      "specialty": "All-rounder"
+    },
+    {
+      "id": "player-5",
+      "name": "Aditya Nair",
+      "phone": "",
+      "specialty": "Bowler"
+    },
+    {
+      "id": "player-6",
+      "name": "Alex Morgan",
+      "phone": "",
+      "specialty": "All-rounder"
+    },
+    {
+      "id": "player-7",
+      "name": "Ben Carter",
+      "phone": "",
+      "specialty": "Bowler"
+    },
+    {
+      "id": "player-8",
+      "name": "Chris Wilson",
+      "phone": "",
+      "specialty": "All-rounder"
+    },
+    {
+      "id": "player-9",
+      "name": "Daniel Lee",
+      "phone": "",
+      "specialty": "Bowler"
+    },
+    {
+      "id": "player-10",
+      "name": "Ethan Brooks",
+      "phone": "",
+      "specialty": "All-rounder"
+    },
+    {
+      "id": "player-11",
+      "name": "Finn Taylor",
+      "phone": "",
+      "specialty": "Bowler"
+    }
+  ],
+  "teams": [
+    {
+      "id": "team-a",
+      "name": "Houston Hurricanes",
+      "shortName": "HCC",
+      "color": "167D62",
+      "playerIDs": [
+        "player-0",
+        "player-1",
+        "player-2",
+        "player-3",
+        "player-4",
+        "player-5"
+      ]
+    },
+    {
+      "id": "team-b",
+      "name": "Austin Strikers",
+      "shortName": "AST",
+      "color": "D98C35",
+      "playerIDs": [
+        "player-6",
+        "player-7",
+        "player-8",
+        "player-9",
+        "player-10",
+        "player-11"
+      ]
+    }
+  ],
+  "matches": [
+    {
+      "id": "fixture-match",
+      "shareToken": "11111111-1111-1111-1111-11111111111122222222-2222-2222-2222-222222222222",
+      "title": "HCC Sunday Cup · Final",
+      "venue": "Memorial Park, Houston",
+      "pitchNumber": "3",
+      "groundAddress": "6501 Memorial Dr, Houston, TX",
+      "mapsURL": "",
+      "date": 1796313600,
+      "oversLimit": 2,
+      "teamAID": "team-a",
+      "teamBID": "team-b",
+      "teamAPlayers": [
+        "player-0",
+        "player-1",
+        "player-2",
+        "player-3",
+        "player-4",
+        "player-5"
+      ],
+      "teamBPlayers": [
+        "player-6",
+        "player-7",
+        "player-8",
+        "player-9",
+        "player-10",
+        "player-11"
+      ],
+      "battingFirstTeamID": "team-a",
+      "tossNote": "Houston Hurricanes won the toss and chose to bat",
+      "teamACaptainID": "player-0",
+      "teamBCaptainID": "player-6",
+      "status": "completed",
+      "innings": [
+        {
+          "battingTeamID": "team-a",
+          "bowlingTeamID": "team-b",
+          "strikerID": "player-1",
+          "nonStrikerID": "player-2",
+          "bowlerID": null,
+          "events": [
+            {
+              "id": "team-a-ball-0",
+              "strikerID": "player-0",
+              "nonStrikerID": "player-1",
+              "bowlerID": "player-7",
+              "delivery": {
+                "batRuns": 0,
+                "extra": "none",
+                "extraRuns": 0,
+                "noBallByes": 0,
+                "noBallLegByes": false
+              },
+              "timestamp": 1700000000
+            },
+            {
+              "id": "team-a-ball-1",
+              "strikerID": "player-0",
+              "nonStrikerID": "player-1",
+              "bowlerID": "player-7",
+              "delivery": {
+                "batRuns": 1,
+                "extra": "none",
+                "extraRuns": 0,
+                "noBallByes": 0,
+                "noBallLegByes": false
+              },
+              "timestamp": 1700000001
+            },
+            {
+              "id": "team-a-ball-2",
+              "strikerID": "player-1",
+              "nonStrikerID": "player-0",
+              "bowlerID": "player-7",
+              "delivery": {
+                "batRuns": 4,
+                "extra": "none",
+                "extraRuns": 0,
+                "noBallByes": 0,
+                "noBallLegByes": false
+              },
+              "timestamp": 1700000002
+            },
+            {
+              "id": "team-a-ball-3",
+              "strikerID": "player-1",
+              "nonStrikerID": "player-0",
+              "bowlerID": "player-7",
+              "delivery": {
+                "batRuns": 0,
+                "extra": "none",
+                "extraRuns": 0,
+                "noBallByes": 0,
+                "noBallLegByes": false,
+                "fielding": {
+                  "kind": "droppedCatch",
+                  "runsSaved": 0,
+                  "runsCost": 0,
+                  "playerID": "player-9"
+                }
+              },
+              "timestamp": 1700000003
+            },
+            {
+              "id": "team-a-ball-4",
+              "strikerID": "player-1",
+              "nonStrikerID": "player-0",
+              "bowlerID": "player-7",
+              "delivery": {
+                "batRuns": 2,
+                "extra": "none",
+                "extraRuns": 0,
+                "noBallByes": 0,
+                "noBallLegByes": false
+              },
+              "timestamp": 1700000004
+            },
+            {
+              "id": "team-a-ball-5",
+              "strikerID": "player-1",
+              "nonStrikerID": "player-0",
+              "bowlerID": "player-7",
+              "delivery": {
+                "batRuns": 1,
+                "extra": "none",
+                "extraRuns": 0,
+                "noBallByes": 0,
+                "noBallLegByes": false
+              },
+              "timestamp": 1700000005
+            },
+            {
+              "id": "team-a-ball-6",
+              "strikerID": "player-1",
+              "nonStrikerID": "player-0",
+              "bowlerID": "player-8",
+              "delivery": {
+                "batRuns": 0,
+                "extra": "wide",
+                "extraRuns": 1,
+                "noBallByes": 0,
+                "noBallLegByes": false
+              },
+              "timestamp": 1700000006
+            },
+            {
+              "id": "team-a-ball-7",
+              "strikerID": "player-1",
+              "nonStrikerID": "player-0",
+              "bowlerID": "player-8",
+              "delivery": {
+                "batRuns": 6,
+                "extra": "none",
+                "extraRuns": 0,
+                "noBallByes": 0,
+                "noBallLegByes": false
+              },
+              "timestamp": 1700000007
+            },
+            {
+              "id": "team-a-ball-8",
+              "strikerID": "player-1",
+              "nonStrikerID": "player-0",
+              "bowlerID": "player-8",
+              "delivery": {
+                "batRuns": 1,
+                "extra": "none",
+                "extraRuns": 0,
+                "noBallByes": 0,
+                "noBallLegByes": false
+              },
+              "timestamp": 1700000008
+            },
+            {
+              "id": "team-a-ball-9",
+              "strikerID": "player-0",
+              "nonStrikerID": "player-1",
+              "bowlerID": "player-8",
+              "delivery": {
+                "batRuns": 0,
+                "extra": "none",
+                "extraRuns": 0,
+                "noBallByes": 0,
+                "noBallLegByes": false,
+                "wicket": "caught",
+                "fielding": {
+                  "kind": "brilliantCatch",
+                  "runsSaved": 0,
+                  "runsCost": 0,
+                  "playerID": "player-9"
+                },
+                "captainCredit": {
+                  "fieldPlacement": true,
+                  "bowlingChange": true
+                },
+                "dismissedPlayerID": "player-0"
+              },
+              "timestamp": 1700000009
+            },
+            {
+              "id": "team-a-ball-10",
+              "strikerID": "player-2",
+              "nonStrikerID": "player-1",
+              "bowlerID": "player-8",
+              "delivery": {
+                "batRuns": 0,
+                "extra": "none",
+                "extraRuns": 0,
+                "noBallByes": 0,
+                "noBallLegByes": false
+              },
+              "timestamp": 1700000010
+            },
+            {
+              "id": "team-a-ball-11",
+              "strikerID": "player-2",
+              "nonStrikerID": "player-1",
+              "bowlerID": "player-8",
+              "delivery": {
+                "batRuns": 4,
+                "extra": "none",
+                "extraRuns": 0,
+                "noBallByes": 0,
+                "noBallLegByes": false
+              },
+              "timestamp": 1700000011
+            },
+            {
+              "id": "team-a-ball-12",
+              "strikerID": "player-2",
+              "nonStrikerID": "player-1",
+              "bowlerID": "player-8",
+              "delivery": {
+                "batRuns": 2,
+                "extra": "none",
+                "extraRuns": 0,
+                "noBallByes": 0,
+                "noBallLegByes": false
+              },
+              "timestamp": 1700000012
+            }
+          ],
+          "retirements": [],
+          "keeperChanges": [
+            {
+              "playerID": "player-11",
+              "afterBallCount": 0
+            }
+          ]
+        },
+        {
+          "battingTeamID": "team-b",
+          "bowlingTeamID": "team-a",
+          "strikerID": "player-6",
+          "nonStrikerID": "player-7",
+          "bowlerID": null,
+          "events": [
+            {
+              "id": "team-b-ball-0",
+              "strikerID": "player-6",
+              "nonStrikerID": "player-7",
+              "bowlerID": "player-1",
+              "delivery": {
+                "batRuns": 0,
+                "extra": "none",
+                "extraRuns": 0,
+                "noBallByes": 0,
+                "noBallLegByes": false
+              },
+              "timestamp": 1700000000
+            },
+            {
+              "id": "team-b-ball-1",
+              "strikerID": "player-6",
+              "nonStrikerID": "player-7",
+              "bowlerID": "player-1",
+              "delivery": {
+                "batRuns": 4,
+                "extra": "none",
+                "extraRuns": 0,
+                "noBallByes": 0,
+                "noBallLegByes": false
+              },
+              "timestamp": 1700000001
+            },
+            {
+              "id": "team-b-ball-2",
+              "strikerID": "player-6",
+              "nonStrikerID": "player-7",
+              "bowlerID": "player-1",
+              "delivery": {
+                "batRuns": 1,
+                "extra": "none",
+                "extraRuns": 0,
+                "noBallByes": 0,
+                "noBallLegByes": false
+              },
+              "timestamp": 1700000002
+            },
+            {
+              "id": "team-b-ball-3",
+              "strikerID": "player-7",
+              "nonStrikerID": "player-6",
+              "bowlerID": "player-1",
+              "delivery": {
+                "batRuns": 0,
+                "extra": "none",
+                "extraRuns": 0,
+                "noBallByes": 0,
+                "noBallLegByes": false
+              },
+              "timestamp": 1700000003
+            },
+            {
+              "id": "team-b-ball-4",
+              "strikerID": "player-7",
+              "nonStrikerID": "player-6",
+              "bowlerID": "player-1",
+              "delivery": {
+                "batRuns": 1,
+                "extra": "none",
+                "extraRuns": 0,
+                "noBallByes": 0,
+                "noBallLegByes": false
+              },
+              "timestamp": 1700000004
+            },
+            {
+              "id": "team-b-ball-5",
+              "strikerID": "player-6",
+              "nonStrikerID": "player-7",
+              "bowlerID": "player-1",
+              "delivery": {
+                "batRuns": 0,
+                "extra": "none",
+                "extraRuns": 0,
+                "noBallByes": 0,
+                "noBallLegByes": false
+              },
+              "timestamp": 1700000005
+            },
+            {
+              "id": "team-b-ball-6",
+              "strikerID": "player-7",
+              "nonStrikerID": "player-6",
+              "bowlerID": "player-2",
+              "delivery": {
+                "batRuns": 6,
+                "extra": "none",
+                "extraRuns": 0,
+                "noBallByes": 0,
+                "noBallLegByes": false
+              },
+              "timestamp": 1700000006
+            },
+            {
+              "id": "team-b-ball-7",
+              "strikerID": "player-7",
+              "nonStrikerID": "player-6",
+              "bowlerID": "player-2",
+              "delivery": {
+                "batRuns": 0,
+                "extra": "none",
+                "extraRuns": 0,
+                "noBallByes": 0,
+                "noBallLegByes": false
+              },
+              "timestamp": 1700000007
+            },
+            {
+              "id": "team-b-ball-8",
+              "strikerID": "player-7",
+              "nonStrikerID": "player-6",
+              "bowlerID": "player-2",
+              "delivery": {
+                "batRuns": 0,
+                "extra": "none",
+                "extraRuns": 0,
+                "noBallByes": 0,
+                "noBallLegByes": false,
+                "fielding": {
+                  "kind": "brilliantStop",
+                  "runsSaved": 4,
+                  "runsCost": 0,
+                  "playerID": "player-3"
+                },
+                "captainCredit": {
+                  "fieldPlacement": true,
+                  "bowlingChange": true
+                }
+              },
+              "timestamp": 1700000008
+            },
+            {
+              "id": "team-b-ball-9",
+              "strikerID": "player-7",
+              "nonStrikerID": "player-6",
+              "bowlerID": "player-2",
+              "delivery": {
+                "batRuns": 2,
+                "extra": "none",
+                "extraRuns": 0,
+                "noBallByes": 0,
+                "noBallLegByes": false
+              },
+              "timestamp": 1700000009
+            },
+            {
+              "id": "team-b-ball-10",
+              "strikerID": "player-7",
+              "nonStrikerID": "player-6",
+              "bowlerID": "player-2",
+              "delivery": {
+                "batRuns": 4,
+                "extra": "none",
+                "extraRuns": 0,
+                "noBallByes": 0,
+                "noBallLegByes": false
+              },
+              "timestamp": 1700000010
+            },
+            {
+              "id": "team-b-ball-11",
+              "strikerID": "player-7",
+              "nonStrikerID": "player-6",
+              "bowlerID": "player-2",
+              "delivery": {
+                "batRuns": 0,
+                "extra": "none",
+                "extraRuns": 0,
+                "noBallByes": 0,
+                "noBallLegByes": false
+              },
+              "timestamp": 1700000011
+            }
+          ],
+          "retirements": [],
+          "keeperChanges": [
+            {
+              "playerID": "player-5",
+              "afterBallCount": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

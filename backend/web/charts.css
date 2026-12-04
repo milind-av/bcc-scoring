@@ -1,0 +1,29 @@
+/* Shared by the app and the public page (charts.js). --k0/--k1 are the two sides' colours for the current theme. */
+.worm{--k0:var(--c0);--k1:var(--c1)}
+.worm .clegend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px}
+.worm .ckey{display:inline-flex;align-items:center;gap:6px}
+.worm .ckey i{display:inline-block;width:14px;height:3px;border-radius:2px;background:var(--k0)}
+.worm .ckey i.s1{background:var(--k1)}.worm .ckey i.dot{width:9px;height:9px;border-radius:50%;background:var(--muted)}
+.worm svg{width:100%;height:auto;display:block;touch-action:pan-y;overflow:visible}
+.worm .grid{stroke:var(--border);stroke-width:1}
+.worm .axis,.worm .end{font-size:10px;fill:var(--muted);font-variant-numeric:tabular-nums}.worm .end{fill:var(--ink);font-weight:700}
+.worm polyline{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;stroke:var(--k0)}.worm polyline.s1{stroke:var(--k1)}
+.worm circle.w{fill:var(--k0);stroke:var(--surface);stroke-width:2}.worm circle.w.s1{fill:var(--k1)}
+.worm .cross{stroke:var(--muted);stroke-width:1}.worm .axis.strong{font-weight:700}
+.worm polyline.ink{stroke:var(--ink)}.worm .wash{fill:var(--k0);opacity:.16;stroke:none}.worm .wash.s1{fill:var(--k1)}
+.worm .bar{fill:var(--k0)}.worm .bar.s1{fill:var(--k1)}
+.worm .readout{min-height:2.6em}
+.worm details summary{cursor:pointer}.worm details table{margin-top:8px}
+.worm table.phases td{vertical-align:top}
+.worm .wash{opacity:.16}
+.career{--k0:var(--green)}
+.career .headline{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.career .headline b{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums}.career .headline .pos,.career .headline .neg{font-weight:700}
+.career polyline.rating{stroke:var(--green)}
+.career .base{stroke:var(--muted);stroke-width:1;stroke-dasharray:4 3}
+.career circle.pt{stroke:var(--surface);stroke-width:2;fill:var(--green)}
+.career circle.pt.lost,.career circle.pt.tied{fill:var(--surface);stroke:var(--green);stroke-width:2}.career circle.pt.tied{stroke:var(--muted)}
+.career circle.pt.start{fill:var(--muted)}
+.career .ckey i.line{background:var(--green)}.career .ckey i.dot.won{background:var(--green)}.career .ckey i.dot.lost{background:transparent;border:2px solid var(--green);width:9px;height:9px;box-sizing:border-box}
+.career .ckey i.dash{height:0;background:none;border-top:2px dashed var(--muted)}
+.career .segment{background:var(--canvas)}
+.career .segment button{flex:1 1 auto}
