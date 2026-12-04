@@ -256,24 +256,21 @@
     ['old', 'Oldest first', (a, b) => a.date - b.date],
     ['runs', 'Highest scoring', (a, b) => matchRuns(b) - matchRuns(a) || b.date - a.date],
     ['title', 'Title A–Z', (a, b) => a.title.localeCompare(b.title, undefined, { numeric: true }) || b.date - a.date]];
-  const monthKey = m => { const d = new Date(m.date * 1000); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
   const inXI = (m, id) => m.teamAPlayers.includes(id) || m.teamBPlayers.includes(id);
   function matchPasses(m, f) {
     return (!f.team || m.teamAID === f.team || m.teamBID === f.team) &&
       (!f.player || inXI(m, f.player)) && (!f.captain || m.teamACaptainID === f.captain || m.teamBCaptainID === f.captain) &&
-      (!f.month || monthKey(m) === f.month) && (!f.venue || (m.venue || '') === f.venue);
+      (!f.venue || (m.venue || '') === f.venue);
   }
   // Every filter's choices come from the matches themselves; a filter with fewer than two choices is left out.
   function matchFilterDefs() {
     const all = matches(), byName = (a, b) => a[1].localeCompare(b[1]);
     const teamIDs = [...new Set(all.flatMap(m => [m.teamAID, m.teamBID]))];
     const people = ids => [...new Set(ids)].filter(id => player(id)).map(id => [id, player(id).name]).sort(byName);
-    const months = [...new Set(all.map(monthKey))].sort().reverse().map(k => [k, new Date(+k.slice(0, 4), +k.slice(5) - 1, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })]);
     return [
       ['team', 'Team', teamIDs.map(id => [id, teamName(id)]).sort(byName)],
       ['player', 'Player', people(all.flatMap(m => m.teamAPlayers.concat(m.teamBPlayers)))],
       ['captain', 'Captain', people(all.flatMap(m => [m.teamACaptainID, m.teamBCaptainID]).filter(Boolean))],
-      ['month', 'Month', months],
       ['venue', 'Venue', [...new Set(all.map(m => m.venue || ''))].filter(Boolean).sort().map(v => [v, v])]]
       // Leave out a filter none of whose choices would narrow the list (e.g. Team when the same two teams play every match).
       .filter(([k, , opts]) => opts.length >= 2 && opts.some(([v]) => all.some(m => !matchPasses(m, { [k]: v }))));
