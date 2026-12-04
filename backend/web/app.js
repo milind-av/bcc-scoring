@@ -368,9 +368,12 @@
     const id = esc(m.id);
     return '<div class="card"><div class="row between"><div class="eyebrow">Score this ball</div><div class="row"><button class="btn soft small" data-act="actions" data-id="' + id + '">⋯ More</button><button class="btn soft small" data-act="swap" data-id="' + id + '">⇄ Swap</button></div></div>' +
       '<div class="runs">' + [0, 1, 2, 3, 4, 6].map(n => '<button class="' + (n >= 4 ? 'four' : '') + '" data-act="runs" data-id="' + id + '" data-runs="' + n + '" aria-label="' + (n ? n + ' runs' : 'Dot ball') + '">' + (n ? n : '•') + '</button>').join('') +
-      '<button class="more" data-act="delivery" data-id="' + id + '" data-wicket="0">More /<br>Fielding</button><button class="wkt" data-act="delivery" data-id="' + id + '" data-wicket="1">Wicket</button></div>' +
+      '<button class="more" data-act="delivery" data-id="' + id + '" data-wicket="0">More<br>options</button><button class="wkt" data-act="delivery" data-id="' + id + '" data-wicket="1">Wicket</button></div>' +
       '<div class="extras">' + [['wide', 'Wd', 'Wide'], ['noBall', 'Nb', 'No ball'], ['bye', 'B', 'Bye']].map(([x, t, l]) => '<button data-act="' + (x === 'wide' ? 'quick-wide' : 'delivery') + '" data-id="' + id + '" data-wicket="0" data-extra="' + x + '" aria-label="' + l + '">' + t + '<small>' + l + '</small></button>').join('') +
         '<button class="ret" data-act="retire-sheet" data-id="' + id + '" aria-label="Retire a batter">Ret<small>Retire</small></button></div>' +
+      // Fielding has its own row so stops, misfields and drops get recorded as they happen (catches and run outs go with the wicket).
+      '<div class="eyebrow fieldlabel">Fielding on this ball</div><div class="fieldrow">' + [['stop', '🧤 Stop', 'Runs saved'], ['misfield', 'Misfield', 'Runs cost'], ['droppedCatch', 'Drop', 'Dropped catch']].map(([k, t, l]) =>
+        '<button data-act="delivery" data-id="' + id + '" data-wicket="0" data-fielding="' + k + '" aria-label="' + l + '">' + t + '<small>' + l + '</small></button>').join('') + '</div>' +
       '<div class="tiny">Every delivery is saved in this browser immediately, then synced.</div></div>';
   }
   function ballChip(m, e) {
@@ -909,7 +912,7 @@
     const m = match(s.matchID), inn = m && E.currentInnings(m), f = s.f;
     if (!inn) return '';
     const capt = E.captain(m, inn.bowlingTeamID), costKind = ['droppedCatch', 'misfield'].includes(f.fieldingKind), d = buildDelivery(s);
-    let html = '<div class="sheet-head"><h3>' + (s.edit ? 'Fix ball ' + esc(s.ballNo) : s.wicket ? 'Record wicket' : 'Extras & fielding') + '</h3><button class="btn plain small" data-act="close">Cancel</button></div>';
+    let html = '<div class="sheet-head"><h3>' + (s.edit ? 'Fix ball ' + esc(s.ballNo) : s.wicket ? 'Record wicket' : s.fieldFirst ? 'Fielding' : 'More options') + '</h3><button class="btn plain small" data-act="close">Cancel</button></div>';
     if (s.edit) html += '<div class="tiny">' + esc(name(s.bowler)) + ' to ' + esc(name(s.striker)) + '. Later balls are replayed: strike, free hits and over ends update automatically.' + (s.wicket ? '' : ' To add a wicket, undo back to this ball.') + '</div>';
     // On a no ball, or the free hit after one, the only way out is a run out.
     const onlyRunOut = s.freeHit || f.extra === 'noBall', outKinds = onlyRunOut ? [['runOut', E.DISMISSALS.runOut]] : Object.entries(E.DISMISSALS);
@@ -920,10 +923,11 @@
       html += '<div class="card"><div class="eyebrow">How out</div>' + btns('wicketKind', outKinds, f.wicketKind, { big: true }) + outNote +
         '<div class="eyebrow">Batter out</div>' + btns('out', outs, f.out) + '</div>';
     }
+    const head = html; html = '';   // the delivery card and the fielding card are built separately: fielding goes first when the scorer came for it
     const runsPossible = !s.wicket || f.wicketKind === 'runOut', widePossible = runsPossible || ['stumped', 'hitWicket'].includes(f.wicketKind);
     if (!widePossible) html += '<div class="card" hidden>';
     else if (!runsPossible) html += '<div class="card"><div class="eyebrow">Delivery</div>' + btns('extra', [['none', 'Legal ball'], ['wide', 'Wide']], f.extra, { big: true }) + '<div hidden>';
-    else html += '<div class="card"><div class="eyebrow">Delivery</div>' + btns('extra', [['none', 'Off the bat'], ['wide', 'Wide'], ['noBall', 'No ball'], ['bye', 'Bye']].concat(f.extra === 'legBye' ? [['legBye', 'Leg bye']] : []), f.extra, { big: true });
+    else html += '<div class="card"><div class="eyebrow">' + (s.fieldFirst ? 'Runs on this ball' : 'Delivery') + '</div>' + btns('extra', [['none', 'Off the bat'], ['wide', 'Wide'], ['noBall', 'No ball'], ['bye', 'Bye']].concat(f.extra === 'legBye' ? [['legBye', 'Leg bye']] : []), f.extra, { big: true });
     if (!runsPossible && widePossible) html += '</div>';
     if (runsPossible && f.extra === 'none') html += '<div class="eyebrow">Runs off the bat</div>' + btns('batRuns', range(0, 6, n => n ? String(n) : '•'), f.batRuns, { big: true });
     if (runsPossible && f.extra === 'wide') html += '<div class="eyebrow">Total wides · includes the 1 penalty</div>' + btns('extraRuns', range(1, 6, n => n + ' Wd'), f.extraRuns, { big: true });
@@ -936,7 +940,10 @@
     // A non-wicket ball offers only drops, stops and misfields.
     const kinds = fieldingKinds(s), required = s.wicket && kinds.length > 0;
     html += '</div>';
-    if (kinds.length) html += '<div class="card"><div class="eyebrow">' + (required ? 'Fielding' : 'Fielding · optional') + '</div>' + btns('fieldingKind', (required ? [] : [['', 'None']]).concat(kinds.map(k => [k, E.FIELDING[k]])), f.recordFielding ? f.fieldingKind : '', { big: true });
+    const deliveryCard = html; html = '';
+    // Opened from the Fielding row: fielding is what the scorer came for, so it isn't "optional" and there is no "None".
+    const mustField = required || s.fieldFirst;
+    if (kinds.length) html += '<div class="card"><div class="eyebrow">' + (required ? 'Fielding' : s.fieldFirst ? 'What happened' : 'Fielding · optional') + '</div>' + btns('fieldingKind', (mustField ? [] : [['', 'None']]).concat(kinds.map(k => [k, E.FIELDING[k]])), f.recordFielding ? f.fieldingKind : '', { big: true });
     if (kinds.length && f.recordFielding) {
       const pool = f.fieldingKind === 'stumping' && E.keeperID(inn) ? [E.keeperID(inn)] : E.roster(m, inn.bowlingTeamID);
       html += '<div class="eyebrow">' + ({ catchTaken: 'Caught by', brilliantCatch: 'Caught by', runOut: 'Run out by', stumping: 'Stumped by' }[f.fieldingKind] || 'Fielder') + '</div>' + btns('fielder', pool.map(id => [id, who(m, id) + (id === inn.bowlerID ? ' · bowler' : '')]), f.fielder) +
@@ -944,11 +951,13 @@
         '<div class="tiny">Runs saved or cost are impact stats only. They do not change the score.</div>';
     }
     if (kinds.length) html += '</div>';
+    html = head + (s.fieldFirst ? html + deliveryCard : deliveryCard + html);
     // Field-placement credit only makes sense when the field produced a dismissal: caught or run out. Bowling-change credit is automatic.
     if (capt && s.wicket && ['caught', 'runOut'].includes(f.wicketKind) && f.recordFielding) html += '<div class="card"><div class="eyebrow">Captaincy · ' + esc(name(capt)) + '</div><div class="chips">' +
       '<button type="button" class="chip ' + (f.fieldPlacement ? 'on' : '') + '" data-act="set" data-k="fieldPlacement" data-v="' + (f.fieldPlacement ? 0 : 1) + '" data-num="1">Field placement worked</button></div><div class="tiny">Every catch already gives the captain a little credit. Tap if the captain set this fielder there for this, and it counts more.</div></div>';
     if (s.wicket) html += '<div class="tiny">For a run out, record completed runs only. Strike rotates automatically; use Swap if the batters’ actual ends differ.</div>';
     if (required && !f.fielder) return html + '<button class="btn full record" disabled>Pick who ' + ({ caught: 'took the catch', runOut: 'ran them out', stumped: 'stumped them' }[f.wicketKind]) + '</button>';
+    if (!s.wicket && f.recordFielding && !f.fielder) return html + '<button class="btn full record" disabled>Pick the fielder</button>';
     if (s.edit) return html + '<button class="btn full record" data-act="record">Save correction · ' + esc(E.label(d)) + '</button>';
     return html + '<button class="btn full record" data-act="record">Record ' + esc(E.label(d)) + ' · +' + E.total(d) + (s.wicket ? ' & wicket' : '') + '</button>';
   }
@@ -1161,7 +1170,7 @@
       const m = match(d.id), inn = m && E.currentInnings(m), wicket = d.wicket === '1';
       const freeHit = Boolean(inn && E.freeHit(inn));
       if (wicket && freeHit) { openSheet({ kind: 'delivery', matchID: d.id, wicket, freeHit, f: { extra: 'none', batRuns: 0, extraRuns: 1, noBallByes: 0, legByes: false, wicketKind: 'runOut', out: inn.strikerID, recordFielding: true, fielder: '', fieldingKind: 'runOut', runsSaved: 0, runsCost: 0, fieldPlacement: false, bowlingChange: false } }); return; }
-      openSheet({ kind: 'delivery', matchID: d.id, wicket, freeHit, f: { extra: d.extra || 'none', batRuns: 0, extraRuns: 1, noBallByes: 0, legByes: false, wicketKind: 'bowled', out: inn ? inn.strikerID : '', recordFielding: false, fielder: '', fieldingKind: 'stop', runsSaved: 0, runsCost: 0, fieldPlacement: false, bowlingChange: false } });
+      openSheet({ kind: 'delivery', matchID: d.id, wicket, freeHit, fieldFirst: Boolean(d.fielding), f: { extra: d.extra || 'none', batRuns: 0, extraRuns: 1, noBallByes: 0, legByes: false, wicketKind: 'bowled', out: inn ? inn.strikerID : '', recordFielding: Boolean(d.fielding), fielder: '', fieldingKind: d.fielding || 'stop', runsSaved: 0, runsCost: 0, fieldPlacement: false, bowlingChange: false } });
     },
     set: d => {
       const s = ui.sheet; if (!s || s.kind !== 'delivery') return;

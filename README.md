@@ -58,7 +58,7 @@ Then open `http://127.0.0.1:8787`. It displays clearly labelled sample data, not
 
 Create players with just their names; mobile numbers are optional. Teams hold rosters, and match creation copies those rosters as the playing squads. Set the toss, captains, overs, pitch number and manually entered ground details. Ground directions open Google Maps without location permission.
 
-The scorer supports regular runs, extras, free hits, wickets, run outs, retired hurt with return, retired out, keeper changes, innings closure, chases and undo. Use **More / Fielding** to record a regular delivery or extra with catches, drops, stops, misfields, runs saved/cost and captaincy evidence. Wicket entry can credit catchers, run-out fielders and keepers. Fielding estimates affect impact, not the actual score.
+The scorer supports regular runs, extras, free hits, wickets, run outs, retired hurt with return, retired out, keeper changes, innings closure, chases and undo. Use the **Fielding** row (Stop, Misfield, Drop) to record stops, misfields and dropped catches with runs saved or cost, and **More options** for extras such as byes, leg byes and runs off a no ball. Wicket entry can credit catchers, run-out fielders and keepers. Fielding estimates affect impact, not the actual score.
 
 End-of-over comparisons show both teams’ cumulative scores. Chase screens prominently show runs needed, balls remaining and required run rate. Delivery history is a score log, without a commentary feed.
 
