@@ -260,20 +260,17 @@
   const inXI = (m, id) => m.teamAPlayers.includes(id) || m.teamBPlayers.includes(id);
   function matchPasses(m, f) {
     return (!f.team || m.teamAID === f.team || m.teamBID === f.team) &&
-      (!f.winner || (f.winner === 'tie' ? m.status === 'completed' && !E.winnerID(m) : E.winnerID(m) === f.winner)) &&
       (!f.player || inXI(m, f.player)) && (!f.captain || m.teamACaptainID === f.captain || m.teamBCaptainID === f.captain) &&
       (!f.month || monthKey(m) === f.month) && (!f.venue || (m.venue || '') === f.venue);
   }
   // Every filter's choices come from the matches themselves; a filter with fewer than two choices is left out.
   function matchFilterDefs() {
-    const all = matches(), done = all.filter(m => m.status === 'completed'), byName = (a, b) => a[1].localeCompare(b[1]);
+    const all = matches(), byName = (a, b) => a[1].localeCompare(b[1]);
     const teamIDs = [...new Set(all.flatMap(m => [m.teamAID, m.teamBID]))];
     const people = ids => [...new Set(ids)].filter(id => player(id)).map(id => [id, player(id).name]).sort(byName);
     const months = [...new Set(all.map(monthKey))].sort().reverse().map(k => [k, new Date(+k.slice(0, 4), +k.slice(5) - 1, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })]);
-    const winners = teamIDs.filter(id => done.some(m => E.winnerID(m) === id)).map(id => [id, teamName(id) + ' won']).concat(done.some(m => !E.winnerID(m)) ? [['tie', 'Tied']] : []);
     return [
       ['team', 'Team', teamIDs.map(id => [id, teamName(id)]).sort(byName)],
-      ['winner', 'Winner', winners],
       ['player', 'Player', people(all.flatMap(m => m.teamAPlayers.concat(m.teamBPlayers)))],
       ['captain', 'Captain', people(all.flatMap(m => [m.teamACaptainID, m.teamBCaptainID]).filter(Boolean))],
       ['month', 'Month', months],
