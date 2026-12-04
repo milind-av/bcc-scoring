@@ -53,7 +53,7 @@ Every ball's batting, bowling, fielding and captaincy impact is multiplied by a 
 - In the first innings the batting side plays against an average total for these conditions. In a chase it plays against the actual target.
 - Leverage is the change in win probability per run at that state, divided by the same figure at the start of the match. It is capped between 0.1 and 3.
 
-A tight finish can count up to 3×. Once a result is settled (for example a chase needing 4 off 30 with 6 wickets left), each ball counts 0.1×, so runs, dots and wickets in garbage time barely move anyone's impact. Impact remains a contribution score, not a calibrated win-probability model. It does not claim to measure unrecorded pitch conditions, shot quality or actual field coordinates.
+A tight finish can count up to 2×. Once a result is settled (for example a chase needing 4 off 30 with 6 wickets left), each ball counts 0.5×: less, but a good spell or innings in a decided game is still a good one. (Until December 2026 the range was 0.1×–3×. On the first nine matches that made 34 off 25 in a tight chase worth nearly three times 48 off 39 in the first innings, and gave Bowler of the Match in a 104-run win to a single wicket-maiden over ahead of 3 for 6 taken after the game was decided.) Impact remains a contribution score, not a calibrated win-probability model. It does not claim to measure unrecorded pitch conditions, shot quality or actual field coordinates.
 
 ## Fielding and captaincy
 

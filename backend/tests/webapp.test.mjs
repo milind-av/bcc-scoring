@@ -261,7 +261,7 @@ test('match awards: each award has a player and a short stat line',async()=>{
   E.selectBowler(m,'P7');for(let n=0;n<6;n++)E.score(m,{batRuns:0});assert.equal(E.statLine(m,'P7'),'1-1-0-0');
 });
 
-test('impact follows the game situation: the same maiden counts far more in a close chase than once the chase is won',async()=>{
+test('impact follows the game situation: the same maiden counts clearly more in a close chase than once the chase is won, but a decided game still counts',async()=>{
   const {impacts_}=await import('../worker/shared.mjs');
   // 5 overs a side. First innings: 40. Chase: 2 overs, then P8 bowls a maiden (over 3).
   const play=chaseRuns=>{
@@ -274,7 +274,8 @@ test('impact follows the game situation: the same maiden counts far more in a cl
     return impacts_(m,{}).find(i=>i.id==='P2').bowling;
   };
   const close=play([1,1,1,1,1,1]), settled=play([6,6,6,1,0,0]);  // 12/0 vs 38/0 after 2 overs, chasing 41
-  assert.ok(close>3*settled&&settled>0,'close '+close+' settled '+settled);
+  // Balls are weighted 0.5×–2× by the situation, so the gap is real but can never exceed 4×.
+  assert.ok(close>1.5*settled&&settled>close/4&&settled>0,'close '+close+' settled '+settled);
 });
 test('an injured bowler is replaced mid-over; any other mid-over change is refused',()=>{
   const {state,m}=club(5,3),dot={batRuns:0,extra:'none',extraRuns:0,noBallByes:0};

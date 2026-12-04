@@ -173,7 +173,10 @@ function season_(state) {
 // 1.9 x sqrt(balls left) + 1, wide because club cricket swings a lot. Before the first innings is done the side
 // batting first plays against an average total for these conditions; in a chase against the actual target.
 // Leverage is the win-probability change per run at that moment relative to the start of the match: a ball in
-// a close finish counts up to 3x, a ball once the result is settled as little as 0.1x.
+// a close finish counts up to LEVERAGE_MAX_ (2x), a ball once the result is settled as little as LEVERAGE_MIN_ (0.5x).
+// (Until December 2026 the range was 0.1x-3x. That made 34 off 25 in a tight chase worth nearly three times 48 off 39
+// in the first innings, and a 3-for-6 in a match already won worth a tenth of its face value.)
+const LEVERAGE_MIN_ = 0.5, LEVERAGE_MAX_ = 2;
 function winModel_(match) {
   const formatPar = match.oversLimit <= 10 ? 1.15 : match.oversLimit <= 20 ? 1.0 : 0.85, totalBalls = Math.max(1, match.oversLimit * 6);
   const all = match.innings.flatMap(i => i.events), legalAll = all.filter(e => !['wide', 'noBall'].includes(e.delivery.extra));
@@ -198,8 +201,8 @@ function winModel_(match) {
     winProb: (index, score, legalSoFar, down) => cdf(Math.max(-30, Math.min(30, state(index, score, legalSoFar, down).z))),
     leverageAt: (index, score, legalSoFar, down) => {
       const st = state(index, score, legalSoFar, down);
-      if (st.done || totalBalls - legalSoFar <= 0) return 0.1;
-      return Math.max(0.1, Math.min(3, density(st.z) / st.sigma / startSens));
+      if (st.done || totalBalls - legalSoFar <= 0) return LEVERAGE_MIN_;
+      return Math.max(LEVERAGE_MIN_, Math.min(LEVERAGE_MAX_, density(st.z) / st.sigma / startSens));
     }
   };
 }
@@ -363,7 +366,7 @@ function impacts_(match, ratings, catchRate) {
       const placed = marked ? Math.max(-2, Math.min(2, fieldValue * 0.3)) : 0;
       const value = caught ? Math.max(v * (marked ? 0.2 : 0.1), placed) : placed;
       ledger[captain].captainOpportunities++;
-      // Game situation counts for captains too, but at most 1.5× (not 3×): a close finish shouldn't turn one costly
+      // Game situation counts for captains too, but at most 1.5× (not the full 2×): a close finish shouldn't turn one costly
       // over into a heavy penalty for a captain who kept the game tight.
       ledger[captain].captaincy += value * Math.min(1.5, leverage) * captainDifficulty;
     }
