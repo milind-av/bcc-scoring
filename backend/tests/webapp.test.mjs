@@ -530,6 +530,15 @@ test('the toss and the squads can be changed after a match is created; captains 
   // Undo back to before the first ball and the toss can be corrected again.
   E.undo(m);E.undo(m);assert.equal(m.status,'scheduled');E.setToss(m,'TA','bat',nm);assert.equal(m.battingFirstTeamID,'TA');
 });
+test('a squad change that would put overs already bowled over a small side’s limit is refused',()=>{
+  // Three a side, 6 overs: two bowlers (one may keep) share them, 3 each. A fourth player would make it 2 each.
+  const {state,m}=club(4,6);E.setSquads(m,['P0','P1','P2'],['P4','P5','P6']);
+  E.beginInnings(m,'P0','P1','P4');
+  for(let o=0;o<5;o++){if(o)E.selectBowler(m,o%2?'P5':'P4');for(let n=0;n<6;n++)E.score(m,{batRuns:0});}
+  assert.equal(E.bowlerOvers(m.innings[0]).P4,3);
+  assert.throws(()=>E.setSquads(clone(m),m.teamAPlayers,['P4','P5','P6','P7']),/bowling limit changes/);
+  E.setSquads(m,['P0','P1','P2','P3'],m.teamBPlayers);assert.doesNotThrow(()=>validateState_(clone(state)));   // the batting side can still grow
+});
 test('a player’s whole record in a match can be moved to a squad-mate, at any time',()=>{
   const {state,m}=club(6,2),dots=n=>{for(let k=0;k<n;k++)E.score(m,{batRuns:0});};
   E.beginInnings(m,'P0','P1','P6');E.changeKeeper(m,'P8');

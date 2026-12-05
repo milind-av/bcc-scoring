@@ -148,6 +148,8 @@
     m.teamAPlayers = aIDs.slice(); m.teamBPlayers = bIDs.slice();
     const i = currentInnings(m);
     if (m.status === 'live' && i && wickets(i) >= maxWickets(m)) fail('That would leave the batting side all out. Keep a batter to come in, or end the innings first.');
+    // A small squad shares the overs by its size, so changing the size can change the limit under overs already bowled.
+    m.innings.forEach(x => { const limit = overLimitText(m, x); if (limit) fail('With that many players the bowling limit changes, and someone has already bowled more than it would allow. ' + limit); });
   }
   // Mutations. Each throws ScoringError and leaves the match unchanged on failure (callers pass a clone).
   function beginInnings(m, striker, nonStriker, bowler) {
