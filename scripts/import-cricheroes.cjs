@@ -114,6 +114,15 @@ function buildMatch(cfg, state, dir) {
       const hit = balls.filter(b => b.ball === ball); if (!hit.length) throw new Error('bowlerFixes: no ball ' + ball + ' in the ' + bat + ' innings');
       hit.forEach(b => { notes.push(bat + ' ball ' + ball + ': bowler corrected from ' + fix(b.bowler) + ' to ' + fix(who) + ' (CricHeroes scorer slip)'); b.fixedFrom = b.bowler; b.bowler = who; });
     });
+    // The scorer put a batter under the wrong name for a whole innings (confirmed with the club):
+    // { "<batting side>": { "Name on CricHeroes": "Who it really was" } }. Applies to that innings' batting only.
+    Object.entries((cfg.batterFixes || {})[bat] || {}).forEach(([shown, who]) => {
+      const sw = x => x === shown ? who : x; let n = 0;
+      balls.forEach(b => { if (b.striker === shown) { b.striker = who; n++; } if (b.out) b.out = sw(b.out); (b.retireHere || []).forEach((x, j, arr) => { if (typeof x === 'string') arr[j] = sw(x); else if (x && x.name) x.name = sw(x.name); }); if (b.retireBefore) b.retireBefore = b.retireBefore.map(sw); });
+      (p.summaries || []).forEach(x => x.bat.forEach(y => { y.name = sw(y.name); })); (p.cards || []).forEach(c => { c.name = sw(c.name); });
+      if (!n) throw new Error('batterFixes: "' + shown + '" does not face a ball in the ' + bat + ' innings');
+      notes.push(bat + ' innings: the ' + n + ' balls CricHeroes shows faced by ' + fix(shown) + ' were faced by ' + fix(who) + ' (confirmed with the club)');
+    });
     if (full.endsWith('.json')) notes.push(bat + ' innings rebuilt from the scorecard: figures exact, ball order reconstructed');
     if (overCheck.length) throw new Error(bat + ' innings parse disagrees with CricHeroes over totals: ' + overCheck.join('; '));
     const order = cfg.battingOrder[bat].map(id), retire = (cfg.retiredHurt && cfg.retiredHurt[bat] || []).map(id), bowlSide = n === 0 ? second : first;
@@ -286,10 +295,15 @@ if (require.main !== module) { module.exports = { pageLines, parseCommentary }; 
   const state = live.state;
   // Players new to the club (e.g. a guest who played that day) are added as invitees.
   (cfg.newPlayers || []).forEach(n => { if (!state.players.some(p => p.name.toLowerCase() === n.toLowerCase())) { state.players.push({ id: E.uuid(), name: n, phone: '', specialty: 'All-rounder', invitee: true }); console.log('  new invitee: ' + n); } });
-  const already = state.matches.some(x => x.title === cfg.title && Math.abs(x.date - Date.parse(cfg.date) / 1000) < 86400);
-  if (already && save) { console.log('Already imported: ' + cfg.title); return; }
+  // "replaceMatch": the title of a match already set up in the app (squads picked the day before). The import
+  // fills that match in, keeping its id, public link and name, instead of adding a second one.
+  const target = cfg.replaceMatch ? state.matches.find(x => x.title === cfg.replaceMatch && Math.abs(x.date - Date.parse(cfg.date) / 1000) < 2 * 86400) : null;
+  if (cfg.replaceMatch && !target) throw new Error('No match named "' + cfg.replaceMatch + '" around ' + cfg.date + ' to update.');
+  const already = target ? target.status === 'completed' : state.matches.some(x => x.title === cfg.title && Math.abs(x.date - Date.parse(cfg.date) / 1000) < 86400);
+  if (already && save) { console.log('Already imported: ' + (target ? target.title : cfg.title)); return; }
   if (already) console.log('(Already in the club: checking only.)');
   const { m, notes, parsed } = buildMatch(cfg, state, path.dirname(cfgPath));
+  if (target) { Object.assign(m, { id: target.id, shareToken: target.shareToken, title: target.title }); notes.push('updates the match already in the app: "' + target.title + '" (was ' + target.status + ')'); }
   const { problems, checks, notes: vnotes } = verify(cfg, m, state, parsed); notes.push(...vnotes);
   const nm = id => (state.players.find(p => p.id === id) || {}).name || id;
   console.log(cfg.title + ' · ' + new Date(m.date * 1000).toDateString());
@@ -303,7 +317,8 @@ if (require.main !== module) { module.exports = { pageLines, parseCommentary }; 
     else problems.push('result "' + res + '", CricHeroes "' + cfg.result + '"');
   }
   notes.forEach(n => console.log('  note: ' + n));
-  const next = JSON.parse(JSON.stringify(state)); next.matches.push(m);
+  const next = JSON.parse(JSON.stringify(state));
+  if (target) next.matches[next.matches.findIndex(x => x.id === target.id)] = m; else next.matches.push(m);
   const { validateState_, season_ } = await import(root + '/backend/worker/shared.mjs');
   validateState_(next);
   const s = season_(next), done = s.matches[m.id];
