@@ -85,7 +85,7 @@ function playMatch(k) {
   const A = state.teams[0].playerIDs.slice(0, sizeA), B = state.teams[1].playerIDs.slice(0, sizeB);
   let m = E.newMatch({ title: 'Fuzz ' + k, venue: 'Ground', oversLimit: overs, teamA: state.teams[0], teamB: state.teams[1], battingFirstTeamID: pick(['TA', 'TB']), teamAPlayers: A, teamBPlayers: B, teamACaptainID: chance(0.7) ? pick(A) : undefined, teamBCaptainID: chance(0.7) ? pick(B) : undefined });
   m.date = 1700000000 + k * 86400; state.matches.push(m);
-  const tag = what => `match ${k} seed ${SEED} [${sizeA}v${sizeB}, ${overs} ov] ${what}`;
+  const tag = what => `match ${k} seed ${SEED} [${m.teamAPlayers.length}v${m.teamBPlayers.length}, ${overs} ov] ${what}`;
   const check = what => { state.matches[0] = m; invariants(m, state, tag(what)); };
   // Apply a mutation the way the app does: on a clone, replacing the match only when it succeeds.
   const apply = (what, fn, expectOK) => { const work = clone(m); const ci = E.currentInnings(m); trace.push(what + (ci ? ` [${E.overs(E.legalBalls(ci))} ov, ev ${ci.events.length}, bowler ${ci.bowlerID}, keeper ${E.keeperID(ci)}]` : '')); try { fn(work); } catch (e) { if (!(e instanceof E.ScoringError)) report('CRASH in ' + what + ': ' + e.message, tag(what)); else if (expectOK) report('unexpected refusal in ' + what + ': ' + e.message, tag(what)); return false; } m = work; stats.steps++; check(what); return true; };
@@ -94,6 +94,7 @@ function playMatch(k) {
     const i = E.currentInnings(m);
     if (m.status === 'scheduled' || m.status === 'inningsBreak') {
       const bat = m.innings.length === 0 ? m.battingFirstTeamID : E.otherTeam(m, m.battingFirstTeamID), br = E.roster(m, bat), fr = E.roster(m, E.otherTeam(m, bat));
+      if (m.status === 'scheduled' && chance(0.6)) { const w = pick(['TA', 'TB']), d = pick(['bat', 'field']); apply('setToss ' + w + ' ' + d, x => E.setToss(x, w, d, teamName), true); continue; }
       const s = pick(br), n = pick(br.filter(x => x !== s));
       if (!apply('beginInnings', w => E.beginInnings(w, s, n, pick(fr)), true)) break;
       // Probe: undo right after a retirement at the very start of the second innings must not touch the first innings.
@@ -136,17 +137,27 @@ function playMatch(k) {
       const before = clone(m), c = E.roster(m, i.bowlingTeamID).filter(x => x !== i.bowlerID);
       const nb = c.length ? pick(c) : null; if (nb && apply('injuredBowler ' + nb, w => E.injuredBowler(w, nb))) { stats.injured++; const w = clone(m); try { E.undo(w); if (!same(w, before)) report('undo does not restore the state before an injury replacement', '', tag('injured+undo')); } catch (e) { report('undo of injury replacement threw: ' + e.message, tag('undo')); } }
     } else if (r < 0.93) { if (E.canUndo(m)) apply('undo', w => E.undo(w), true); }
-    else if (r < 0.97 && i.events.length && E.firstFixable(i) < i.events.length) {
+    else if (r < 0.962 && i.events.length && E.firstFixable(i) < i.events.length) {
       const from = E.firstFixable(i), idx = int(from, i.events.length - 1), old = i.events[idx], nd = randomDelivery(m, { strikerID: old.strikerID, nonStrikerID: old.nonStrikerID, bowlingTeamID: i.bowlingTeamID, keeperChanges: i.keeperChanges });
       if (old.delivery.wicket) { nd.wicket = nd.wicket || old.delivery.wicket; nd.dismissedPlayerID = old.delivery.dismissedPlayerID; } else { delete nd.wicket; delete nd.dismissedPlayerID; if (nd.fielding && ['catchTaken', 'brilliantCatch', 'runOut', 'stumping'].includes(nd.fielding.kind)) delete nd.fielding; }
       const work = clone(m), snap = clone(m);
       trace.push('rescore ev ' + idx + ' ' + JSON.stringify(old.delivery) + ' => ' + JSON.stringify(nd)); try { E.rescore(work, old.id, nd); m = work; stats.rescoreOK++; stats.steps++; check('rescore ball ' + idx); if (m.innings[m.innings.length - 1].events.length !== snap.innings[snap.innings.length - 1].events.length) report('rescore changed the number of balls', '', tag('rescore')); }
       catch (e) { if (!(e instanceof E.ScoringError)) report('CRASH in rescore: ' + e.message, tag('rescore')); else { stats.rescoreRefused++; if (!same(work, snap)) report('refused rescore still changed the match', e.message, tag('rescore')); } }
-    } else if (r < 0.985) {
+    } else if (r < 0.974) {
       const used = E.battersSoFar(i), free = E.roster(m, i.battingTeamID).filter(x => !used.includes(x));
       if (free.length && apply('replaceBatter', w => E.replaceBatter(w, pick(used), pick(free)), true)) stats.repBat++;
-    } else if (r < 0.998) {
+    } else if (r < 0.984) {
       const ol = E.overList(i); if (ol.length) { const o = pick(ol); const nb = pick(E.roster(m, i.bowlingTeamID)); if (apply('replaceOverBowler over ' + o.over + ' (' + o.bowlerID + ') -> ' + nb, w => E.replaceOverBowler(w, o.over, nb))) stats.repBowl++; }
+    } else if (r < 0.991) {
+      // Someone turns up late, or an unused player drops out.
+      const pool = state.teams.flatMap(t => t.playerIDs).filter(id => !m.teamAPlayers.includes(id) && !m.teamBPlayers.includes(id)), took = E.participants(m), sideA = chance(0.5), cur = sideA ? m.teamAPlayers : m.teamBPlayers;
+      const mine = pool.filter(id => state.teams[sideA ? 0 : 1].playerIDs.includes(id)), idle = cur.filter(id => !took.has(id) && id !== m.teamACaptainID && id !== m.teamBCaptainID);
+      const next = chance(0.6) && mine.length && cur.length < 30 ? cur.concat([pick(mine)]) : idle.length && cur.length > 2 ? cur.filter(id => id !== idle[0]) : cur;
+      if (next !== cur && apply('setSquads ' + (sideA ? 'A' : 'B') + ' ' + cur.length + '→' + next.length, w => E.setSquads(w, sideA ? next : w.teamAPlayers, sideA ? w.teamBPlayers : next))) stats.squads = (stats.squads || 0) + 1;
+    } else if (r < 0.9985) {
+      const took = [...E.participants(m)]; if (took.length) { const from = pick(took), side = m.teamAPlayers.includes(from) ? m.teamAPlayers : m.teamBPlayers, to = pick(side.filter(id => id !== from));
+        const runsBefore = m.innings.map(x => E.runs(x) + '/' + E.wickets(x)).join(' ');
+        if (to && apply('transferRecord ' + from + ' -> ' + to, w => E.transferRecord(w, from, to))) { stats.transfers = (stats.transfers || 0) + 1; if (E.participants(m).has(from)) report('transfer left something recorded for the old player', '', tag('transfer')); if (m.innings.map(x => E.runs(x) + '/' + E.wickets(x)).join(' ') !== runsBefore) report('transfer changed the score', '', tag('transfer')); } }
     } else apply('endInnings', w => E.endInnings(w), true);
   }
   if (bad) return;

@@ -150,7 +150,7 @@
   }
   function editing() {
     const r = route();
-    return ['new', 'edit-player', 'edit-team'].includes(r.name) || Boolean(document.activeElement && document.activeElement.closest && document.activeElement.closest('main [data-form]')) || $('sheet').open;
+    return ['new', 'edit-player', 'edit-team', 'squads'].includes(r.name) || Boolean(document.activeElement && document.activeElement.closest && document.activeElement.closest('main [data-form]')) || $('sheet').open;
   }
   window.addEventListener('hashchange', () => { ui.form = {}; render(); window.scrollTo(0, 0); });
 
@@ -164,12 +164,12 @@
     return ['Live · Cloudflare', ''];
   }
   function renderTop() {
-    const r = route(), nested = key && ['m', 'p', 'new', 'edit-player', 'edit-team'].includes(r.name);
-    const titles = { matches: 'Matches', players: 'Players', teams: 'Teams', club: 'Club', new: 'New match', 'edit-player': r.id ? 'Edit player' : 'New player', 'edit-team': r.id ? 'Edit team' : 'New team' };
+    const r = route(), nested = key && ['m', 'p', 'new', 'edit-player', 'edit-team', 'squads'].includes(r.name);
+    const titles = { matches: 'Matches', players: 'Players', teams: 'Teams', club: 'Club', new: 'New match', squads: 'Edit squads', 'edit-player': r.id ? 'Edit player' : 'New player', 'edit-team': r.id ? 'Edit team' : 'New team' };
     let title = titles[r.name] || 'BCC Scoring';
     if (r.name === 'm' && match(r.id)) title = match(r.id).title;
     if (r.name === 'p' && player(r.id)) title = player(r.id).name;
-    const back = { m: '#/', new: '#/', p: '#/players', 'edit-player': r.id ? '#/p/' + r.id : '#/players', 'edit-team': '#/teams' }[r.name];
+    const back = { m: '#/', new: '#/', squads: '#/m/' + r.id, p: '#/players', 'edit-player': r.id ? '#/p/' + r.id : '#/players', 'edit-team': '#/teams' }[r.name];
     const [label, tone] = syncLabel();
     $('top').innerHTML = (nested ? '<a class="back" href="' + back + '">‹ Back</a>' : '<div class="logo">' + LOGO + '</div>') +
       '<h1>' + esc(key ? title : 'BCC Scoring APP') + '</h1>' +
@@ -185,7 +185,7 @@
     renderTop(); renderTabs();
     const r = route(), view = $('view');
     if (!key) { view.innerHTML = signInView(); mountGoogle(); return; }
-    const views = { matches: matchesView, m: matchView, new: newMatchView, players: playersView, p: playerView, 'edit-player': editPlayerView, teams: teamsView, 'edit-team': editTeamView, club: clubView };
+    const views = { matches: matchesView, m: matchView, new: newMatchView, players: playersView, p: playerView, 'edit-player': editPlayerView, teams: teamsView, 'edit-team': editTeamView, club: clubView, squads: editSquadsView };
     view.innerHTML = alerts() + (views[r.name] || matchesView)(r);
     if (r.name === 'players') filterPlayers();
     if (r.name === 'club') loadOwnerData();
@@ -344,12 +344,23 @@
   }
   function openingPanel(m) {
     const bat = m.innings.length === 0 ? m.battingFirstTeamID : E.otherTeam(m, m.battingFirstTeamID), bowl = E.otherTeam(m, bat), f = ui.form;
-    return '<div class="card"><div class="eyebrow">' + (m.innings.length ? 'Start the chase' : 'Open the innings') + '</div>' +
+    return (m.innings.length ? '' : tossCard(m)) + '<div class="card"><div class="eyebrow">' + (m.innings.length ? 'Start the chase' : 'Open the innings') + '</div>' +
       '<h3>' + esc(teamName(bat)) + ' · batting</h3><div class="tiny">Striker</div>' + chips('striker', E.roster(m, bat), f.striker, [f.nonStriker], m) +
       '<div class="tiny">Non-striker</div>' + chips('nonStriker', E.roster(m, bat), f.nonStriker, [f.striker], m) +
       '<h3>' + esc(teamName(bowl)) + ' · bowling</h3><div class="tiny">Opening bowler</div>' + chips('bowler', E.roster(m, bowl), f.bowler, [f.keeper], m) +
       '<div class="tiny">Wicketkeeper (optional, needed for stumpings)</div>' + chips('keeper', E.roster(m, bowl), f.keeper, [f.bowler], m) +
       '<button class="btn full" data-act="begin" data-id="' + esc(m.id) + '"' + (f.striker && f.nonStriker && f.bowler ? '' : ' disabled') + '>▶ ' + (m.innings.length ? 'Start the chase' : 'Start first innings') + '</button></div>';
+  }
+  // Before the first ball: the toss and the captains, which are usually only known on the day.
+  function tossCard(m) {
+    const saved = E.toss(m, teamName), half = ui.tossPick && ui.tossPick.id === m.id ? ui.tossPick : null, id = esc(m.id), sides = [m.teamAID, m.teamBID];
+    const t = half ? { winnerID: half.winner || '', decision: half.decision || '' } : saved;
+    const chipsFor = (k, options, value) => '<div class="chips">' + options.map(([v, label]) => '<button class="chip ' + (value === v ? 'on' : '') + '" data-act="toss" data-id="' + id + '" data-k="' + k + '" data-v="' + esc(v) + '">' + esc(label) + '</button>').join('') + '</div>';
+    const captains = sides.map(x => E.captain(m, x) ? name(E.captain(m, x)) + ' (' + teamName(x) + ')' : '').filter(Boolean);
+    return '<div class="card"><div class="eyebrow">Toss' + (saved ? '' : ' · not recorded yet') + '</div><div class="tiny">Won by</div>' + chipsFor('winner', sides.map(x => [x, teamName(x)]), t ? t.winnerID : '') +
+      '<div class="tiny">Chose to</div>' + chipsFor('decision', [['bat', 'Bat'], ['field', 'Field']], t ? t.decision : '') +
+      '<div class="tiny">' + (saved && !half ? esc(teamName(m.battingFirstTeamID)) + ' bat first.' : 'Pick who won it and what they chose. The side batting first is then set below.') + '</div>' +
+      (captains.length ? '<div class="tiny">Captains: ' + esc(captains.join(' · ')) + '</div>' : '') + '</div>';
   }
   function nextPanel(m, inn) {
     const needsBatter = !inn.strikerID || !inn.nonStrikerID, f = ui.form, out = E.dismissedIDs(inn);
@@ -474,7 +485,7 @@
     const opt = (list, sel, blank) => '<option value="">' + blank + '</option>' + list.map(t => '<option value="' + esc(t.id) + '"' + (sel === t.id ? ' selected' : '') + '>' + esc(t.name) + '</option>').join('');
     const a = team(f.teamA), b = team(f.teamB);
     return '<form class="card" data-form id="match-form"><div class="eyebrow">Match details</div>' +
-      '<label class="field">Match name<input type="text" name="title" maxlength="150" value="' + esc(f.title || '') + '" placeholder="e.g. BCC Weekly · ' + esc(new Date().toLocaleDateString()) + '"></label>' +
+      '<label class="field">Match name<input type="text" name="title" maxlength="150" value="' + esc(f.title || '') + '" placeholder="Leave blank for Captain v Captain"></label>' +
       '<label class="field">Overs per innings<input type="number" name="overs" min="1" max="50" inputmode="numeric" value="' + esc(f.overs) + '"></label>' +
       '<div class="eyebrow">Teams</div><div class="grid2"><label class="field">Home<select name="teamA" data-rerender>' + opt(eligible, f.teamA, 'Select team') + '</select></label>' +
       '<label class="field">Away<select name="teamB" data-rerender>' + opt(eligible.filter(t => t.id !== f.teamA), f.teamB, 'Select team') + '</select></label></div></form>' +
@@ -492,7 +503,34 @@
     return '<div class="card" data-form><div class="row between"><div class="row">' + badge(t, 36) + '<h3>' + esc(t.name) + ' · playing XI</h3></div><b class="pos" id="count-' + list + '">' + f[list].length + ' selected</b></div>' +
       '<div class="row wrap">' + (last.length ? '<button type="button" class="btn soft small" data-act="squad-last" data-list="' + list + '" data-team="' + esc(t.id) + '">Last match’s XI (' + last.length + ')</button>' : '') + '<button type="button" class="btn plain small" data-act="squad-clear" data-list="' + list + '">Clear</button></div>' +
       playerChecklist({ list, ids: t.playerIDs, selected: f[list], blocked: f[otherList], blockedTag: other ? other.shortName : '' }) +
-      '<label class="field">Captain<select name="' + captField + '" id="capt-' + list + '">' + captainOptions(f[list], f[captField]) + '</select></label></div>';
+      (captField ? '<label class="field">Captain<select name="' + captField + '" id="capt-' + list + '">' + captainOptions(f[list], f[captField]) + '</select></label>' : '') + '</div>';
+  }
+  // Change a match's squads after it was created. Uses the same picker as New match. Captains stay as chosen.
+  function editSquadsView(r) {
+    const m = match(r.id);
+    if (!m) return empty('Match not found', 'It may have been deleted.');
+    if (!canScore()) return empty('Scorers only', 'Ask a scorer or admin to change the squads.');
+    if (ui.form.squadsFor !== m.id) ui.form = { squadsFor: m.id, squadA: m.teamAPlayers.slice(), squadB: m.teamBPlayers.slice() };
+    // Everyone in the squad shows up in the picker, even if they have since left the team's pool.
+    const withSquad = (t, ids) => Object.assign({}, t, { playerIDs: [...new Set((t ? t.playerIDs : []).concat(ids))] });
+    const a = withSquad(team(m.teamAID), m.teamAPlayers), b = withSquad(team(m.teamBID), m.teamBPlayers), started = m.innings.length > 0;
+    return '<div class="card"><div class="eyebrow">' + esc(m.title) + '</div><div class="tiny">Tick who is playing for each side. A player ticked for one side is unavailable for the other, so untick them there first to move them across.' +
+      (started ? ' The match has started: anyone who has already batted, bowled or fielded has to stay in their side.' : '') +
+      ([m.teamACaptainID, m.teamBCaptainID].some(Boolean) ? ' Captains (' + esc([m.teamACaptainID, m.teamBCaptainID].filter(Boolean).map(name).join(' and ')) + ') stay in their sides.' : '') + '</div></div>' +
+      transferCard(m) + squadCard(a, 'squadA', null, b) + squadCard(b, 'squadB', null, a) +
+      '<button class="btn full" data-act="squads-save" data-id="' + esc(m.id) + '">Save squads</button><a class="btn plain full" href="#/m/' + esc(m.id) + '">Cancel</a>';
+  }
+  // Credited to the wrong person: move one player's whole record in this match to a squad-mate.
+  function transferCard(m) {
+    const took = [...E.participants(m)].filter(id => player(id)).sort((a, b) => name(a).localeCompare(name(b)));
+    if (!took.length) return '';
+    const f = ui.form, from = took.includes(f.transferFrom) ? f.transferFrom : '', side = from ? (m.teamAPlayers.includes(from) ? m.teamAID : m.teamBID) : null;
+    const mates = from ? E.roster(m, side).filter(id => id !== from && player(id)).sort((a, b) => name(a).localeCompare(name(b))) : [], to = mates.includes(f.transferTo) ? f.transferTo : '';
+    const opt = (id, sel) => '<option value="' + esc(id) + '"' + (id === sel ? ' selected' : '') + '>' + esc(name(id)) + ' · ' + esc(E.statLine(m, id) || 'fielded') + '</option>';
+    return '<div class="card" data-form><div class="eyebrow">Credited to the wrong player?</div><div class="tiny">Move everything recorded for one player in this match (batting, bowling, fielding, keeping) to a squad-mate. Afterwards the first player can be unticked below.</div>' +
+      '<label class="field">Recorded for<select name="transferFrom" data-rerender><option value="">Choose a player</option>' + took.map(id => opt(id, from)).join('') + '</select></label>' +
+      (from ? '<label class="field">Should have been<select name="transferTo" data-rerender><option value="">Choose from ' + esc(teamName(side)) + '</option>' + mates.map(id => opt(id, to)).join('') + '</select></label>' : '') +
+      '<button type="button" class="btn soft full" data-act="transfer" data-id="' + esc(m.id) + '"' + (from && to ? '' : ' disabled') + '>Move the record' + (from && to ? ' to ' + esc(name(to)) : '') + '</button></div>';
   }
   function captainOptions(ids, sel) { return '<option value="">Select captain (from the XI)</option>' + ids.slice().sort((x, y) => name(x).localeCompare(name(y))).map(id => '<option value="' + esc(id) + '"' + (sel === id ? ' selected' : '') + '>' + esc(name(id)) + '</option>').join(''); }
   function lastSquad(teamID) {
@@ -514,7 +552,9 @@
   }
   function createMatch() {
     const f = ui.form, a = team(f.teamA), b = team(f.teamB), overs = Number(f.overs), maps = (f.maps || '').trim();
-    const title = (f.title || '').trim() || 'BCC Weekly · ' + new Date().toLocaleDateString();
+    // Left blank, a match is named after its captains ("Rahul Goyal v Nick Gupta"), or by date if they aren't both chosen.
+    const captains = [f.squadA.includes(f.captainA) ? f.captainA : '', f.squadB.includes(f.captainB) ? f.captainB : ''];
+    const title = (f.title || '').trim() || (captains.every(Boolean) ? captains.map(name).join(' v ') : 'BCC Weekly · ' + new Date().toLocaleDateString());
     if (!a || !b || a.id === b.id) return toast('Select two teams.');
     if (f.squadA.length < 2 || f.squadB.length < 2) return toast('Pick at least two players for each side.');
     if (f.squadA.length > 30 || f.squadB.length > 30) return toast('Each side can have at most 30 players.');
@@ -1024,7 +1064,7 @@
     return html + '<button class="btn full" data-act="rep-go"' + (ready ? '' : ' disabled') + '>Review change…</button>';
   }
   function deleteMatchButton(m) {
-    return canManage() ? '<button class="btn full danger-text" data-act="delete-match" data-id="' + esc(m.id) + '">🗑 Delete this match</button>' : '';
+    return (canScore() && (m.status !== 'completed' || canManage()) ? '<a class="btn soft full" href="#/squads/' + esc(m.id) + '">✎ Edit squads</a>' : '') + (canManage() ? '<button class="btn full danger-text" data-act="delete-match" data-id="' + esc(m.id) + '">🗑 Delete this match</button>' : '');
   }
   function deleteMatch(id) {
     const m = match(id); if (!m) return;
@@ -1158,6 +1198,24 @@
     tab: d => { ui.tab[d.id] = d.tab; render(); },
     'pf-clear': () => { ui.playerFilter = {}; render(); },
     'mf-clear': () => { ui.matchFilter = {}; render(); },
+    transfer: d => {
+      const f = ui.form, from = f.transferFrom, to = f.transferTo, m = match(d.id); if (!m || !from || !to) return;
+      confirmSheet('Move ' + name(from) + '’s record to ' + name(to) + '?', 'Everything recorded for ' + name(from) + ' in this match (' + (E.statLine(m, from) || 'fielding') + ') will be credited to ' + name(to) + '. Scorecards, careers and ratings update for both.', 'Move the record', () => {
+        const before = clone(m);
+        if (updateMatch(d.id, x => E.transferRecord(x, from, to))) { ui.form.transferFrom = ''; ui.form.transferTo = ''; const after = JSON.stringify(match(d.id)); render(); toast(name(from) + '’s record moved to ' + name(to) + '.', true, 'Undo', () => restoreMatch(before, after)); }
+      }, true);
+    },
+    'squads-save': d => {
+      const f = ui.form;
+      if (updateMatch(d.id, m => E.setSquads(m, f.squadA, f.squadB))) { location.hash = '#/m/' + d.id; toast('Squads updated.', true); }
+    },
+    // The toss needs both answers; the first tap is remembered until the second arrives.
+    toss: d => {
+      const m = match(d.id); if (!m) return;
+      const cur = E.toss(m, teamName) || {}, pick = ui.tossPick = Object.assign(ui.tossPick && ui.tossPick.id === d.id ? ui.tossPick : { id: d.id, winner: cur.winnerID, decision: cur.decision }, { [d.k]: d.v });
+      if (pick.winner && pick.decision) { if (updateMatch(d.id, x => E.setToss(x, pick.winner, pick.decision, teamName))) { ui.tossPick = null; ui.form = {}; } }
+      render();
+    },
     pick: d => { ui.form[d.field] = ui.form[d.field] === d.id ? '' : d.id; render(); },
     toggle: (d, el) => { ui.form[d.field] = el.checked; },
     begin: d => { const f = ui.form; if (updateMatch(d.id, m => { E.beginInnings(m, f.striker, f.nonStriker, f.bowler); if (f.keeper) E.changeKeeper(m, f.keeper); })) ui.form = {}; render(); },

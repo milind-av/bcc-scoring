@@ -507,3 +507,50 @@ test('Top performers are only players with positive impact',()=>{
   const top=E.awards(m,impacts).filter(a=>a.key==='top').map(a=>a.id);
   assert.ok(!top.includes('P1'),'a negative impact is never a top performance');
 });
+test('the toss and the squads can be changed after a match is created; captains stay fixed',()=>{
+  const {state,m}=club(6,5),nm=id=>id==='TA'?'Alpha':'Bravo';
+  m.teamACaptainID='P2';m.teamBCaptainID='P7';
+  // Set up the day before: no toss yet. On the day Bravo win it and bat.
+  m.tossNote='';assert.equal(E.toss(m,nm),null);
+  E.setToss(m,'TB','bat',nm);assert.equal(m.battingFirstTeamID,'TB');assert.deepEqual(E.toss(m,nm),{winnerID:'TB',decision:'bat'});
+  E.setToss(m,'TB','field',nm);assert.equal(m.battingFirstTeamID,'TA');assert.equal(m.tossNote,'Bravo won the toss and chose to field');
+  assert.equal(E.setCaptain,undefined,'there is no way to change a captain after creation');
+  // A player moves across and one drops out; a captain can't be dropped or moved.
+  E.setSquads(m,['P0','P1','P2','P3','P4','P6'],['P7','P8','P9','P10','P11']);
+  assert.ok(m.teamAPlayers.includes('P6'));assert.ok(!m.teamAPlayers.includes('P5'));assert.doesNotThrow(()=>validateState_(clone(state)));
+  assert.throws(()=>E.setSquads(clone(m),['P0','P1','P3','P4'],['P7','P8','P9']),/captain has to stay/);
+  assert.throws(()=>E.setSquads(clone(m),['P0','P1','P2'],['P2','P7','P8']),/both sides/);
+  assert.throws(()=>E.setSquads(clone(m),['P2'],['P7','P8']),/between 2 and 30/);
+  // Once play starts, the toss is fixed and anyone who has taken part stays put; others can still be added or removed.
+  E.beginInnings(m,'P0','P1','P7');E.score(m,{batRuns:1});
+  assert.throws(()=>E.setToss(m,'TA','bat',nm),/before the match starts/);
+  assert.throws(()=>E.setSquads(clone(m),['P1','P2','P3','P4','P6'],['P7','P8','P9','P10','P11']),/has to stay in their side/);
+  E.setSquads(m,['P0','P1','P2','P3','P4','P6','P5'],['P7','P8','P9','P10']);assert.equal(E.maxWickets(m),6);
+  assert.equal(E.captain(m,'TA'),'P2');assert.doesNotThrow(()=>validateState_(clone(state)));
+  // Undo back to before the first ball and the toss can be corrected again.
+  E.undo(m);E.undo(m);assert.equal(m.status,'scheduled');E.setToss(m,'TA','bat',nm);assert.equal(m.battingFirstTeamID,'TA');
+});
+test('a player’s whole record in a match can be moved to a squad-mate, at any time',()=>{
+  const {state,m}=club(6,2),dots=n=>{for(let k=0;k<n;k++)E.score(m,{batRuns:0});};
+  E.beginInnings(m,'P0','P1','P6');E.changeKeeper(m,'P8');
+  E.score(m,{batRuns:4});E.score(m,{batRuns:1});E.score(m,{wicket:'caught',dismissedPlayerID:'P1',fielding:{playerID:'P9',kind:'catchTaken'}});
+  E.selectBatter(m,'P2',true);dots(3);E.selectBowler(m,'P7');dots(6);
+  E.beginInnings(m,'P6','P7','P0');E.score(m,{batRuns:1});E.score(m,{batRuns:6});
+  assert.equal(m.status,'completed');const before=clone(m);
+  // P0's batting (innings 1) and bowling (innings 2) were really P5's.
+  E.transferRecord(m,'P0','P5');
+  assert.equal(E.batting(m.innings[0],'P5').runs,5);assert.equal(E.batting(m.innings[0],'P0').balls,0);
+  assert.equal(E.bowling(m.innings[1],'P5').balls,2);assert.equal(E.bowling(m.innings[1],'P5').runs,7);assert.equal(E.bowling(m.innings[1],'P0').balls,0);
+  assert.ok(!E.participants(m).has('P0'));assert.equal(E.runs(m.innings[0]),E.runs(before.innings[0]));assert.equal(E.result(m,id=>id),E.result(before,id=>id));
+  assert.doesNotThrow(()=>validateState_(clone(state)));
+  E.setSquads(m,['P1','P2','P3','P4','P5'],m.teamBPlayers);   // now P0 can be taken out of the squad
+  // The catch and the keeping move too.
+  E.transferRecord(m,'P9','P10');assert.equal(m.innings[0].events[2].delivery.fielding.playerID,'P10');
+  E.transferRecord(m,'P8','P11');assert.equal(E.keeperID(m.innings[0]),'P11');
+  // Refused: both batted in the same innings; the same player bowling two overs in a row; bowling while keeping; other side.
+  assert.throws(()=>E.transferRecord(clone(m),'P1','P2'),/Both players batted in the first innings/);
+  assert.throws(()=>E.transferRecord(clone(m),'P6','P7'),/two overs in a row in the first innings/);
+  assert.throws(()=>E.transferRecord(clone(m),'P6','P11'),/bowling and keeping wicket at the same time/);
+  assert.throws(()=>E.transferRecord(clone(m),'P6','P1'),/same side/);
+  assert.throws(()=>E.transferRecord(clone(m),'P3','P4'),/Nothing has been recorded/);
+});

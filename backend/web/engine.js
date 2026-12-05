@@ -114,6 +114,41 @@
     return q ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q) : null;
   }
 
+  // A match is often set up the day before, with the XIs picked from a poll. The toss is only known on the day, so
+  // it can be set until the first innings starts. Captains are chosen when the match is created and stay fixed.
+  function setToss(m, winnerID, decision, teamName) {
+    if (m.status !== 'scheduled') fail('The toss can only be changed before the match starts.');
+    if (![m.teamAID, m.teamBID].includes(winnerID) || !['bat', 'field'].includes(decision)) fail('Choose who won the toss and whether they bat or field.');
+    m.battingFirstTeamID = decision === 'bat' ? winnerID : otherTeam(m, winnerID);
+    m.tossNote = teamName(winnerID) + ' won the toss and chose to ' + decision;
+  }
+  // What the toss note says, or null if the toss hasn't been recorded: { winnerID, decision }.
+  function toss(m, teamName) {
+    const x = /^(.*) won the toss and chose to (bat|field)$/.exec(m.tossNote || '');
+    if (!x) return null;
+    const winnerID = [m.teamAID, m.teamBID].find(id => teamName(id) === x[1]);
+    return winnerID ? { winnerID, decision: x[2] } : null;
+  }
+  // The playing squads can be changed after the match is created: someone drops out, turns up late, or was put on
+  // the wrong side. Anyone who has already batted, bowled or fielded stays where they are, and so do the captains.
+  function setSquads(m, aIDs, bIDs) {
+    const distinct = x => new Set(x).size === x.length;
+    if (![aIDs, bIDs].every(x => Array.isArray(x) && x.length >= 2 && x.length <= 30 && distinct(x))) fail('Each side needs between 2 and 30 different players.');
+    if (aIDs.some(id => bIDs.includes(id))) fail('A player cannot play for both sides.');
+    const squad = teamID => teamID === m.teamAID ? aIDs : bIDs;
+    m.innings.forEach(i => {
+      const batters = battersSoFar(i), fielders = new Set();
+      i.events.forEach(e => { fielders.add(e.bowlerID); if (e.delivery.fielding) fielders.add(e.delivery.fielding.playerID); });
+      i.keeperChanges.forEach(k => fielders.add(k.playerID)); (i.bowlerChanges || []).forEach(c => { fielders.add(c.playerID); fielders.add(c.replacedID); });
+      if (i.bowlerID) fielders.add(i.bowlerID);
+      if (batters.some(id => !squad(i.battingTeamID).includes(id)) || [...fielders].some(id => !squad(i.bowlingTeamID).includes(id)))
+        fail('A player who has already batted, bowled or fielded in this match has to stay in their side.');
+    });
+    if ((m.teamACaptainID && !aIDs.includes(m.teamACaptainID)) || (m.teamBCaptainID && !bIDs.includes(m.teamBCaptainID))) fail('A captain has to stay in their side.');
+    m.teamAPlayers = aIDs.slice(); m.teamBPlayers = bIDs.slice();
+    const i = currentInnings(m);
+    if (m.status === 'live' && i && wickets(i) >= maxWickets(m)) fail('That would leave the batting side all out. Keep a batter to come in, or end the innings first.');
+  }
   // Mutations. Each throws ScoringError and leaves the match unchanged on failure (callers pass a clone).
   function beginInnings(m, striker, nonStriker, bowler) {
     if (m.status !== 'scheduled' && m.status !== 'inningsBreak') fail('This match is already underway.');
@@ -413,6 +448,61 @@
     if (i.strikerID) i.strikerID = sw(i.strikerID); if (i.nonStrikerID) i.nonStrikerID = sw(i.nonStrikerID);
   }
   function keeperAt(i, k) { let id = null; i.keeperChanges.forEach(c => { if (c.afterBallCount <= k) id = c.playerID; }); return id; }
+  // Bowling-change credit is automatic: recompute who started a new spell from the 3rd over on.
+  function recomputeSpells(i) {
+    const overs = overList(i), starts = [];
+    overs.forEach(x => {
+      const change = x.over >= 2 && overs[x.over - 2] && overs[x.over - 2].bowlerID !== x.bowlerID;
+      if (change) starts.push(x.first);
+      i.events.slice(x.first, x.first + x.balls).forEach(e => {
+        const placement = Boolean(e.delivery.captainCredit && e.delivery.captainCredit.fieldPlacement);
+        if (change || placement) e.delivery.captainCredit = { fieldPlacement: placement, bowlingChange: change }; else delete e.delivery.captainCredit;
+      });
+    });
+    if (starts.length) i.tacticalBowlingStarts = starts; else delete i.tacticalBowlingStarts;
+  }
+  // Everyone who has batted, bowled, fielded or kept wicket in the match so far.
+  function participants(m) {
+    const out = new Set();
+    m.innings.forEach(i => {
+      battersSoFar(i).forEach(id => out.add(id));
+      i.events.forEach(e => { out.add(e.bowlerID); if (e.delivery.fielding) out.add(e.delivery.fielding.playerID); });
+      i.keeperChanges.forEach(k => out.add(k.playerID)); (i.bowlerChanges || []).forEach(c => { out.add(c.playerID); out.add(c.replacedID); });
+      if (i.bowlerID) out.add(i.bowlerID);
+    });
+    return out;
+  }
+  // The scorer credited the wrong person: move everything recorded for one player in this match (batting, bowling,
+  // fielding, keeping) to another player in the same side's squad. Works at any time, including after the match.
+  // Refused when the two records can't be one player's: both batted in the same innings, or the bowling would break
+  // the rules (two overs in a row, over the limit, bowling while keeping). Callers pass a clone.
+  function transferRecord(m, fromID, toID) {
+    const side = m.teamAPlayers.includes(fromID) ? m.teamAID : m.teamBPlayers.includes(fromID) ? m.teamBID : null;
+    if (!side) fail('That player is not in this match.');
+    if (fromID === toID || !roster(m, side).includes(toID)) fail('Choose a different player from the same side’s squad.');
+    if (!participants(m).has(fromID)) fail('Nothing has been recorded for that player in this match.');
+    const sw = id => id === fromID ? toID : id;
+    m.innings.forEach((i, n) => {
+      const label = n === 0 ? 'the first innings' : 'the second innings';
+      if (i.battingTeamID === side) {
+        if (!battersSoFar(i).includes(fromID)) return;
+        if (battersSoFar(i).includes(toID)) fail('Both players batted in ' + label + ', so their batting can’t be combined.');
+        replaceBatter(m, fromID, toID, n); return;
+      }
+      i.events.forEach(e => { e.bowlerID = sw(e.bowlerID); if (e.delivery.fielding) e.delivery.fielding.playerID = sw(e.delivery.fielding.playerID); });
+      i.keeperChanges.forEach(k => { k.playerID = sw(k.playerID); });
+      (i.bowlerChanges || []).forEach(c => { c.playerID = sw(c.playerID); c.replacedID = sw(c.replacedID); });
+      i.retirements.forEach(r => { if (r.previousBowlerID) r.previousBowlerID = sw(r.previousBowlerID); });
+      if (i.bowlerID) i.bowlerID = sw(i.bowlerID);
+      if ((i.bowlerChanges || []).some(c => c.playerID === c.replacedID)) fail('One of them replaced the other mid-over in ' + label + ', so their bowling can’t be combined.');
+      if (i.events.some((e, k) => keeperAt(i, k) === e.bowlerID) || (i.bowlerID && i.bowlerID === keeperID(i))) fail('That would have one player bowling and keeping wicket at the same time in ' + label + '.');
+      if (i.events.some(e => e.delivery.fielding && e.delivery.fielding.kind === 'stumping' && e.delivery.fielding.playerID === e.bowlerID)) fail('That would credit a bowler with a stumping off their own bowling in ' + label + '.');
+      const problem = overProblem(i);
+      if (problem) fail(problem === 'consecutive' ? 'That would have one player bowling two overs in a row in ' + label + '.' : 'That would leave a bowler changing in the middle of an over in ' + label + '.');
+      const limit = overLimitText(m, i); if (limit) fail('That would put a bowler over the limit in ' + label + '. ' + limit);
+      recomputeSpells(i);
+    });
+  }
   function replaceOverBowler(m, over, newID, n) {
     const i = n === undefined ? currentInnings(m) : m.innings[n];
     if (!i) fail('There is no innings to fix.');
@@ -440,17 +530,7 @@
       if (f && f.kind === 'stumping' && f.playerID === newID) fail('That player is credited with a stumping in this over.');
     });
     if (o.first + o.balls === i.events.length && i.bowlerID === oldID && list[list.length - 1].over === over) i.bowlerID = newID;
-    // Bowling-change credit is automatic: recompute who started a new spell from the 3rd over on.
-    const overs = overList(i), starts = [];
-    overs.forEach(x => {
-      const change = x.over >= 2 && overs[x.over - 2] && overs[x.over - 2].bowlerID !== x.bowlerID;
-      if (change) starts.push(x.first);
-      i.events.slice(x.first, x.first + x.balls).forEach(e => {
-        const placement = Boolean(e.delivery.captainCredit && e.delivery.captainCredit.fieldPlacement);
-        if (change || placement) e.delivery.captainCredit = { fieldPlacement: placement, bowlingChange: change }; else delete e.delivery.captainCredit;
-      });
-    });
-    if (starts.length) i.tacticalBowlingStarts = starts; else delete i.tacticalBowlingStarts;
+    recomputeSpells(i);
     // Neighbouring overs can be shared (an injury replacement), so check who actually finished and started them.
     const problem = overProblem(i);
     if (problem === 'consecutive') fail('A bowler cannot bowl two overs in a row. They bowled the end of the over before, or the start of the over after.');
@@ -617,7 +697,7 @@
 
   const api = { ScoringError, rescore, ballNumber, canFix, firstFixable, EXTRAS, DISMISSALS, FIELDING, uuid, isLegal, delivery, total, completedRuns, label,
     runs, wickets, legalBalls, overs, extras, runRate, dismissedIDs, keeperID, freeHit, lastOverBowlerID, currentOver, batting, bowling,
-    currentInnings, roster, captain, target, maxWickets, ballsRemaining, runsRequired, requiredRate, otherTeam, result, newMatch, mapsLink,
+    currentInnings, roster, captain, setToss, toss, setSquads, participants, transferRecord, target, maxWickets, ballsRemaining, runsRequired, requiredRate, otherTeam, result, newMatch, mapsLink,
     bowlerOvers, bowlingLimit, bowlingLimitText, bowlingLimitReason, beginInnings, selectBatter, selectBowler, injuredBowler, overStart, swapStrike, score, changeKeeper, retire, endInnings, canUndo, undo, undoTarget, battersSoFar, overList, replaceBatter, replaceOverBowler, winnerID, statLine, awards, careerStats, overs };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.BCCEngine = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
