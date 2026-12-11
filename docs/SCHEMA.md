@@ -1,128 +1,191 @@
 # Data schema
 
-Everything the app stores lives in one Cloudflare D1 database, `bcc-scoring`, in the seven tables below. The table definitions are in [backend/worker/schema.sql](../backend/worker/schema.sql).
+Everything Crease stores lives in one Cloudflare D1 database, in the ten tables below. Every club shares that database, and each row belongs to one club. The table definitions are in [backend/worker/schema.sql](../backend/worker/schema.sql). [scripts/migrate-multi-club.mjs](../scripts/migrate-multi-club.mjs) upgrades a database from the one-club app.
 
-- **The club itself** is one JSON document: players, teams and every match down to each ball. It is saved in pieces in `state_chunks` (section 2).
-- **The other tables** handle sign-in, notifications and device counts.
-- **Ratings, impact, awards and win chances are never stored.** The app works them out from the match data each time it needs them (section 3).
+- **Each club's data** is its players, teams and matches, every match down to each ball. Each player, team and match is its own row in `club_records`, so a save writes only what changed (section 2 lists what each one holds).
+- **The other tables** handle clubs, live scoring, public score pages, people, sign-in, notifications and device counts.
+- **Ratings, career stats, impact and awards are worked out on the server** once each time a result changes, and kept in `club_stats` (section 3). Devices get the numbers and draw the charts themselves.
 
 ```
-club_meta ──points to──▶ state_chunks ──joined──▶ club data (JSON)
-                                                   ├─ players[]
-                                                   ├─ teams[]
-                                                   └─ matches[]
-                                                       └─ innings[] (up to 2)
-                                                           ├─ events[]  one per ball
-                                                           │    └─ delivery ── fielding, captainCredit
-                                                           ├─ retirements[]
-                                                           ├─ keeperChanges[]
-                                                           └─ bowlerChanges[]
-access_keys ─┐
-google_members ── google_sessions      sign-in
-             └─ device_visits          device counts per key or member
-push_subscriptions                     live-score notifications
+clubs ──▶ club_records                      one row per player, team and match
+  │         ├─ player
+  │         ├─ team
+  │         └─ match
+  │              └─ innings[] (up to 2)
+  │                  ├─ events[]  one per ball
+  │                  │    └─ delivery ── fielding, captainCredit
+  │                  ├─ retirements[]
+  │                  ├─ keeperChanges[]
+  │                  └─ bowlerChanges[]
+  ├─ match_scorers                           which device is scoring each live match
+  ├─ club_stats                              ratings, career stats and match analysis
+  ├─ access_keys ───────────────┐
+  ├─ memberships ── accounts ── sessions     sign-in
+  ├─ device_visits ◀────────────┘            device counts per key or member
+  └─ push_subscriptions                      live-score notifications
 ```
+
+Who can do what: the app owner (`OWNER_EMAIL`) sees the list of clubs and can suspend, delete or set owners, but opens a club's data only as one of its members. A club's owners manage its members, keys and settings. Admins, scorers and players use it with their role. See [PRIVACY.md](PRIVACY.md).
 
 ## 1. Database tables
 
-### club_meta
+### clubs
 
-A single row that says which saved copy of the club data is current.
-
-| Column | Type | Meaning |
-| --- | --- | --- |
-| `id` | integer | Always 1. |
-| `revision` | integer | Goes up by one with every save. A save must name the revision it started from, or it's refused with "Another device saved first". |
-| `generation` | text | ID of the current copy in `state_chunks`. |
-| `previous_generation` | text | ID of the copy before it. It's kept so a device reading during a save still gets a complete copy. |
-
-### state_chunks
-
-The club data JSON, cut into pieces of 35,000 characters. A save writes a whole new copy, switches `club_meta` to it and deletes copies older than the previous one, all in one step.
+One row per club, with the counters that tell a device whether anything changed.
 
 | Column | Type | Meaning |
 | --- | --- | --- |
-| `generation` | text | Which copy this piece belongs to. |
-| `position` | integer | Order of the piece within the copy (0, 1, 2 …). |
-| `data` | text | The piece of JSON. |
+| `id` | text | Random ID. |
+| `slug` | text | The club's address in links, such as `riverside-cc`. Made from the name when the club starts, unique, and never changed, so score links keep working after a rename. |
+| `name` | text | Club name, 2–60 characters. |
+| `short_name` | text | 1–5 capital letters or digits, such as `RCC`. |
+| `status` | text | `active` or `suspended`. Nobody can open a suspended club, and its score links stop working. |
+| `created_by` | text | The account that started it (`accounts.id`); empty for a club set up by the app owner or upgraded from the one-club app. Each account can start up to 3 clubs. |
+| `created_at` | integer | When it started (Unix seconds). |
+| `revision` | integer | Goes up by one with every save. Each record a save changes is stamped with it, so a device that has revision N asks only for records stamped after N. When nothing changed, the answer comes from this row alone. |
+| `derived_revision` | integer | The last revision that changed something a public score page shows besides its match: a player, a team, a finished match or a deleted match. Balls in a live match leave it alone. |
+| `results_revision` | integer | The last revision that finished a match, or changed or deleted a finished one. The stats depend only on these. |
+| `stats_revision` | integer | The `results_revision` the stats in `club_stats` were worked out from; −1 before the first time. |
+| `stats_hash` | text | Fingerprint of the club's stats file, starting with the formula version. Devices compare it with their own copy. After an update that changes a formula, the stats are worked out again the next time the club is opened. |
 
-The whole document can be at most 4 MB.
+### club_records
+
+One row per player, team and match. A save sends only the records it changed, each with the revision it started from. If another device changed one of them first, the save is refused and names those records: the app keeps the other device's copy of them, downloads its own as a backup, and sends the rest again. Each save, however many records it writes, bumps `clubs.revision` once, in one step, so two devices can never both build on the same revision.
+
+| Column | Type | Meaning |
+| --- | --- | --- |
+| `club_id` | text | The club (`clubs.id`). |
+| `kind` | integer | 0 player, 1 team, 2 match. |
+| `id` | text | The player's, team's or match's ID. |
+| `position` | integer | Order within its list: new matches go first, new players and teams last. |
+| `revision` | integer | The club revision that last changed this record. |
+| `deleted` | integer | 1 for a deleted record. It keeps its row without data, so devices that still have it learn it is gone. |
+| `summary` | text | For a match, a short summary as JSON text: title, date, venue, overs, teams, squads, captains, toss, status and each innings' score. Empty for players and teams. The match list and the stats start from these, without reading any balls. |
+| `data` | blob | The record ([section 2](#2-club-data-players-teams-and-matches)) as JSON text, or gzip-compressed JSON once it is over 512 characters. A match being scored is saved on every ball, so it stays text, which is cheaper to read and write, until it ends. |
+
+A record can be at most 1.5 million characters of JSON, before compression.
+
+**What a device gets.** Players and teams come whole. Matches come as summaries, enough for the match list; a match's balls come only when someone opens it. A device holds the whole of the live matches, the matches with changes not yet sent, and the last few it opened.
+
+**Saving and refreshing a live match.** A device that already has a match sends a short fingerprint of its balls (an ID per innings plus a hash of the balls so far), and gets back only what it lacks: the new balls, with the match and innings details that changed. An undo comes back as "the innings now ends at ball N"; a corrected ball comes back as the balls from just before it. A device scoring the match sends its own changes the same way. A fingerprint that doesn't match means the whole match is sent.
+
+### match_scorers
+
+Which device is scoring each live match. Only one device scores a match at a time: the first device to start its innings or score a ball holds it until the match ends, is reset to not started, or is deleted. Any other device's change to that match is refused with "This match is being scored on another device" until someone with scoring rights chooses **Take over scoring** there. Players (view only) can't take over.
+
+| Column | Type | Meaning |
+| --- | --- | --- |
+| `club_id` | text | The club. |
+| `match_id` | text | The match. |
+| `device` | text | The random code of the device scoring it (see `device_visits`). |
+| `source` | text | How that device signed in: `key:<access key id>` or `member:<membership id>`. The app uses it to say "your other device". |
+| `since` | integer | When it started scoring (Unix seconds). |
+| `seen` | integer | Its latest save to this match, shown as "Last ball 2 minutes ago". |
+
+### club_stats
+
+Ratings and stats, worked out on the server from the finished matches each time a result changes, so no device replays the season. Each row is one file:
+
+| Key | What it holds |
+| --- | --- |
+| `''` | The club's stats file: each player's ratings, career stats, impact (total and matches) and award counts. |
+| `m:<match id>` | One finished match: each player's impact, both squads' strength before it, and the awards. |
+| `p:<player id>` | One player's history: after each finished match they played, their ratings, impact, figures and awards. |
+| `#` | How far the season replay got. Server only. A newly finished match that comes after all the others is added on its own. Editing or deleting a finished match, finishing one dated before others, or a formula change replays the season. |
+
+| Column | Type | Meaning |
+| --- | --- | --- |
+| `club_id` | text | The club. |
+| `key` | text | As above. |
+| `revision` | integer | The `results_revision` it was worked out from. A run that started earlier never overwrites or removes a later one's rows. |
+| `hash` | text | Fingerprint of the data. A device sends the hashes it holds and gets back only the rows that changed. |
+| `data` | blob | JSON, gzip-compressed once over 512 characters, with numbers rounded to three decimals. Only IDs and cricket numbers: no names, phone numbers, emails or keys. |
+
+A device asks for the club's stats file with every refresh (it comes back only when it changed), a match's row when the match is opened, and a player's history when their profile is opened.
+
+**Public score pages** get the match with the squad's names and team colours, their ratings, and for a finished match its `m:` row. A page refreshes every 15 seconds. When nothing changed, it gets back only the revision. Otherwise it gets the new balls, as above, and works out live impact and the win chart itself.
 
 ### access_keys
 
-Keys for signing in without Google. Only a hash of each key is kept: the key itself is shown once, when it's created.
+Keys for signing in without Google. A key opens one club with one role. Only a hash of each key is kept: the key itself is shown once, when it's created.
 
 | Column | Type | Meaning |
 | --- | --- | --- |
 | `id` | text | Random ID. |
+| `club_id` | text | The club it opens. |
 | `label` | text | Name shown in the app, for example "Club mates (view only)". Up to 80 characters. |
-| `role` | text | `admin`, `scorer` or `player` (view only). |
+| `role` | text | `owner`, `admin`, `scorer` or `player` (view only). Owners can create admin, scorer and player keys. Owner keys come only from the upgrade, which turns the one-club app's owner key into one. |
 | `hash` | text | SHA-256 of the key. |
-| `created_at` | real | When it was made (Unix seconds). |
+| `created_at` | integer | When it was made (Unix seconds). |
 | `revoked` | integer | 1 once revoked. A revoked key stops working at once. |
 
-The owner key isn't in this table. Its hash is a server setting, `OWNER_KEY_HASH`.
+### accounts
 
-### google_members
-
-People approved to sign in with Google.
+People who have signed in with Google. One account can belong to several clubs.
 
 | Column | Type | Meaning |
 | --- | --- | --- |
 | `id` | text | Random ID. |
-| `email` | text | Approved Google email, lowercase. |
-| `google_sub` | text | Google's ID for the account, filled in at first sign-in. After that, only that account can use the invitation. |
-| `role` | text | `owner`, `admin`, `scorer` or `player`. |
-| `disabled` | integer | 1 to block sign-in. Disabling also ends their sessions. |
-| `created_at` | real | When they were approved (Unix seconds). |
+| `google_sub` | text | Google's ID for the account. |
+| `email` | text | The account's verified Gmail or Workspace email, lowercase. |
+| `created_at` | integer | First sign-in (Unix seconds). |
 
-### google_sessions
+### sessions
 
-One row per device signed in with Google.
+One row per device signed in with Google. A session belongs to the person; each request names the club it is for.
 
 | Column | Type | Meaning |
 | --- | --- | --- |
 | `hash` | text | SHA-256 of the session key held by the device. |
-| `member_id` | text | The member (`google_members.id`). Deleting the member deletes their sessions. |
-| `expires_at` | real | When it ends (Unix seconds). A session ends after 30 days without opening the app; each use pushes this date back. |
+| `account_id` | text | The account (`accounts.id`). Deleting the account deletes its sessions. |
+| `expires_at` | integer | When it ends (Unix seconds). A session ends after 30 days without opening the app; each use pushes this date back. |
+
+### memberships
+
+Who can open which club with Google, and with which role.
+
+| Column | Type | Meaning |
+| --- | --- | --- |
+| `id` | text | Random ID. |
+| `club_id` | text | The club. |
+| `email` | text | The invited email, lowercase. One membership per email per club. |
+| `account_id` | text | Empty until someone signs in with that email; then their account. After that, only that account can use it. |
+| `role` | text | `owner`, `admin`, `scorer` or `player`. A club always keeps at least one owner. |
+| `disabled` | integer | 1 to block this person from this club only. |
+| `created_at` | integer | When they were invited (Unix seconds). |
 
 ### push_subscriptions
 
-Browsers that turned on live-score notifications.
+Browsers that turned on live-score notifications, one row per browser and club.
 
 | Column | Type | Meaning |
 | --- | --- | --- |
+| `club_id` | text | The club whose matches it follows. |
 | `endpoint` | text | The browser's push address (from the browser's push service). |
 | `p256dh`, `auth` | text | The browser's encryption keys for push messages. |
 | `prefs` | text | JSON of which kinds are on: `overs`, `wickets`, `milestones`, `results`. |
-| `member` | text | The Google member ID, or the role for key sign-ins. |
-| `updated_at` | real | When it was last turned on or changed (Unix seconds). |
+| `member` | text | The membership ID, or the role for key sign-ins. |
+| `updated_at` | integer | When it was last turned on or changed (Unix seconds). |
 
 ### device_visits
 
-Devices counted per key or member, for the Access keys card (added December 2026).
+Devices counted per key or member, for the Access keys card.
 
 | Column | Type | Meaning |
 | --- | --- | --- |
-| `source` | text | `owner`, `key:<access key id>` or `member:<Google member id>`. |
+| `club_id` | text | The club. |
+| `source` | text | `key:<access key id>` or `member:<membership id>`. |
 | `device` | text | A random code the browser makes for itself (16–64 letters, digits, `-` or `_`). It holds nothing about the device or person. |
-| `first_seen` | real | First visit with this sign-in (Unix seconds). |
-| `last_seen` | real | Latest visit, written at most once a minute. "On now" means `last_seen` is within the last 2 minutes. |
+| `first_seen` | integer | First visit with this sign-in (Unix seconds). |
+| `last_seen` | integer | Latest visit, written at most once every 5 minutes. "On now" means `last_seen` is within the last 10 minutes. |
 
-No IP addresses are kept. Revoking a key, removing a member or deleting a member account deletes their rows.
+No IP addresses are kept. Revoking a key, removing a member, deleting an account or deleting the club deletes their rows.
 
-## 2. Club data (the JSON document)
+## 2. Club data (players, teams and matches)
 
-Times are Unix seconds. IDs are 1–100 letters, digits or `-`. The server checks every rule below on each save and refuses a save that breaks one ([validateState_ in backend/Code.gs](../backend/Code.gs)).
+Each player, team and match is one JSON record in `club_records`. Times are Unix seconds. IDs are 1–100 letters, digits or `-`. The server checks every rule below on each record a save changes, and refuses a record that breaks one ([validatePlayer_, validateTeam_ and validateMatch_ in backend/Code.gs](../backend/Code.gs)). A club can have up to 500 players, 80 teams and 1,000 matches. Players and teams are edited, never deleted; matches can be deleted.
 
-### Top level
-
-| Field | Type | Meaning |
-| --- | --- | --- |
-| `revision` | number | Same as `club_meta.revision`. |
-| `players` | array | Up to 500 [players](#player). |
-| `teams` | array | Up to 80 [teams](#team). |
-| `matches` | array | Up to 300 [matches](#match). |
+The app and a backup file put them together as one document: `{ revision, players: [...], teams: [...], matches: [...] }`, where `revision` is the club's `clubs.revision`.
 
 ### Player
 
@@ -251,11 +314,11 @@ Times are Unix seconds. IDs are 1–100 letters, digits or `-`. The server check
 | `replacedID` | text | Injured bowler. |
 | `afterBallCount` | number | From which ball. |
 
-## 3. Worked out from the match data, not stored
+## 3. Ratings and stats
 
-The app replays every completed match in date order each time it needs these numbers. A change to the formulas therefore applies to every past match at once. The formulas are in [docs/RATINGS.md](RATINGS.md) and [backend/Analytics.gs](../backend/Analytics.gs).
+The server replays the finished matches in date order and keeps the results in `club_stats` ([section 1](#club_stats)). A change to the formulas therefore applies to every past match at once. The formulas are in [docs/RATINGS.md](RATINGS.md) and [backend/Analytics.gs](../backend/Analytics.gs).
 
-### Per player per match (impact)
+### Per player per match (impact, in `m:` rows)
 
 | Field | Meaning |
 | --- | --- |
@@ -266,7 +329,7 @@ The app replays every completed match in date order each time it needs these num
 | `battingStandout`, `bowlingStandout`, `fieldingStandout`, `captaincyStandout` | How far the player stood out in this match, each in units of the match's spread. |
 | `battingCredit`, `bowlingCredit` | The standout after the comparison with the player's own average. This is what the ratings add up. |
 
-### Per player (ratings)
+### Per player (ratings, in the stats file)
 
 | Field | Meaning |
 | --- | --- |
@@ -279,4 +342,4 @@ The app replays every completed match in date order each time it needs these num
 | `battingWeight`, `bowlingWeight`, `bowlingShare` | Role: how much of a batter or bowler the player is, from the balls they have faced and bowled. |
 | `matches`, `battingInnings`, `bowlingSpells`, `captained`, `mvpAwards` | Counts. |
 
-Also worked out each time: the pre-match win chance (from both squads' average `strength`), the ball-by-ball win chart, awards, and career stats such as runs, wickets, maidens, averages and economy.
+Also stored: awards, and career stats such as runs, wickets, maidens, averages and economy. Worked out on the device: the pre-match win chance (from both squads' average `strength`), live impact during a match, the ball-by-ball win chart, and every chart.

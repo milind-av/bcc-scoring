@@ -1,6 +1,6 @@
-# BCC Scoring APP
+# Crease
 
-Ball-by-ball cricket scoring for the BCC club: a phone-first web app, live public scorecards, and explainable player, MVP and captaincy ratings.
+Ball-by-ball cricket scoring for any number of clubs: a phone-first web app, live public scorecards, and explainable player, MVP and captaincy ratings. It started as the BCC club's scoring app, and BCC is its first club.
 
 Live app: https://bcc-scoring.bcc-scoring-club.workers.dev/app/
 
@@ -16,7 +16,7 @@ The native app follows the phone’s light/dark appearance. The spectator websit
 
 ## Web app (primary)
 
-Open **https://bcc-scoring.bcc-scoring-club.workers.dev/app/** in any browser and sign in with an access key or an approved Google account. On iPhone: Safari → Share → **Add to Home Screen**. It runs full screen, works offline and syncs with the same Cloudflare D1 club data. No app store or weekly re-signing is needed. A deploy updates everyone.
+Open **https://bcc-scoring.bcc-scoring-club.workers.dev/app/** in any browser and sign in with Google or an access key from your club. On iPhone: Safari → Share → **Add to Home Screen**. It runs full screen, works offline and syncs with the same Cloudflare D1 club data. No app store or weekly re-signing is needed. A deploy updates everyone.
 
 - **Teams:** pick players from the whole pool with checkboxes, regular players first, then occasional. Regular means played at least half of the last 8 matches, or pinned per player in Players.
 - **Fast scoring:** one tap per run, a one-tap wide, and an Nb/B/Lb button sheet. Wickets take a few taps. Every ball shows an Undo toast. Undo is instant and can be redone. Undo takes back exactly the last thing that happened and names it on the button: a ball, a retirement, an injury replacement, an innings ended by hand (it resumes, with every ball kept) or the start of an innings. Undo on a completed match asks first.
@@ -24,6 +24,15 @@ Open **https://bcc-scoring.bcc-scoring-club.workers.dev/app/** in any browser an
 - **Bowling limit:** a fifth of the overs each (20 overs: 4 each; 22 overs: two bowlers may bowl 5). Under 5 overs it is one over each. A squad too small for that shares the overs evenly, so there is always someone who may bowl; an over finished for an injured bowler counts for both bowlers.
 
 Source is in `backend/web/` (`engine.js`, `app.js`, `app.html`, `sw.js`). `node scripts/build-worker.cjs` bundles it into the Worker, and `npx wrangler@4 deploy` in `backend/worker/` publishes it. Tests: `backend/tests/webapp.test.mjs`. `node scripts/fuzz-engine.mjs 1000 1` plays 1,000 random matches (seed 1) through the engine the way the app does, with every kind of delivery, fielding entry, retirement, injury replacement, undo, ball correction and player swap, and checks the scorebook, the server's validation, the ratings and the awards after every step.
+
+## Clubs
+
+- **Starting a club:** anyone signs in with Google and starts a club, which makes them its owner. Each Google account can start up to 3 clubs (`CLUBS_PER_ACCOUNT`), and the server holds at most `MAX_CLUBS` (500 unless set). A club gets an address made from its name, such as `riverside-cc`. Score links use the address, so it never changes, even after a rename.
+- **Joining a club:** owners invite members by Google email with a role, or create access keys. One person can belong to several clubs and own several. They switch clubs from Club → **Switch or start a club**. Nobody can open a club they aren't in: the list shows only their own clubs, and an access key opens only the club it was made for.
+- **Owners:** a club always keeps at least one owner. An owner can make another member an owner, then step down.
+- **The app owner** (`OWNER_EMAIL`) runs Crease. They see every club's name, owners, size and activity, but not its players or scores. They can set up a club for someone (its owner takes over at their next Google sign-in), set who owns a club, suspend a club and delete one. They can't make themselves an owner of a club; its owners have to invite them.
+- **Score links** look like `/?club=<address>&match=…&token=…`. Links from before clubs existed have no club, and open in the club named by `LEGACY_CLUB`.
+- **Upgrading a one-club database:** `node scripts/migrate-multi-club.mjs --database NAME --slug bcc --name "BCC" --short BCC --remote`. It first saves a full backup in `backups/` (never committed). Then the existing club becomes the first club, keeping its data, keys, Google members, sign-ins, notifications and device counts. The old owner key becomes that club's owner key.
 
 ## Install on your own iPhone (optional, no longer maintained)
 
@@ -62,13 +71,14 @@ The scorer supports regular runs, extras, free hits, wickets, run outs, retired 
 
 End-of-over comparisons show both teams’ cumulative scores. Chase screens prominently show runs needed, balls remaining and required run rate. Delivery history is a score log, without a commentary feed.
 
-Every rating (career, form, batting, bowling, fielding and captaincy) starts at **35** and builds up from there in whole numbers up to 99, with a career progression chart and match-by-match changes. Each completed match adds how far a player stood out in that match, plus a smaller part measured against their own average, so a good match never lowers a rating. MVP explains batting, bowling, fielding and recorded captaincy decisions, including strike rate versus other batters. See [rating formulas](docs/RATINGS.md).
+Every rating (career, form, batting, bowling, fielding and captaincy) starts at **35** and builds up from there in whole numbers up to 99, with a career progression chart and match-by-match changes. Each completed match adds how far a player stood out in that match, plus a smaller part measured against their own average, so a good match never lowers a rating. MVP explains batting, bowling, fielding and recorded captaincy decisions, including strike rate versus other batters. The server works out ratings, career stats and awards once each time a result changes and stores them; devices get the numbers and draw the charts themselves. See [rating formulas](docs/RATINGS.md).
 
 ## Privacy and access
 
 | Role | Permissions |
 | --- | --- |
-| Owner | All club actions, access keys and Google membership |
+| App owner | List of all clubs (names, owners, size, activity); set up clubs for others, set owners, suspend and delete clubs. No access to a club's players or scores |
+| Owner | All club actions, the club's name, access keys and Google members; can make other owners. One person can own several clubs |
 | Admin | Players, private contacts, teams, match creation and scoring |
 | Scorer | Score existing matches; no phone access or roster editing |
 | Player | View club scores, squads, profiles and ratings |
@@ -102,13 +112,13 @@ python3 scripts/generate-project.py
 xcodebuild -project BCCScoring.xcodeproj -scheme BCCScoring -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/bcc-build CODE_SIGNING_ALLOWED=NO build
 ```
 
-`backend/Code.gs`, `backend/Analytics.gs` and `backend/Public.html` are canonical shared sources; the worker build script generates `backend/worker/shared.mjs` and `page.mjs`. Worker authentication and D1 persistence live in `backend/worker/index.mjs` and `google-auth.mjs`. The Swift engine is UI-independent and tested against shared analytics fixtures.
+`backend/Code.gs`, `backend/Analytics.gs` and `backend/Public.html` are canonical shared sources; `backend/web/sync.js` is the ball-delta code shared by the server, the app and the score page. The worker build script generates `backend/worker/shared.mjs`, `delta.mjs` and `page.mjs`. Worker authentication and requests live in `backend/worker/index.mjs` and `google-auth.mjs`; per-record D1 storage lives in `backend/worker/store.mjs`, and stored ratings and stats in `backend/worker/stats.mjs`. The Swift engine is UI-independent and tested against shared analytics fixtures.
 
 ## Practical limits
 
-This first version supports limited-overs, six-ball overs, two innings. DLS, super overs, declarations and penalty-run awards are not implemented. It intentionally uses one club snapshot with optimistic revision checks: assign one active scorer per match. Offline changes queue locally; a conflict requires exporting the local copy, reloading server data and re-entering missing balls. Corrections must be undone back to the affected delivery and re-entered.
+This first version supports limited-overs, six-ball overs, two innings. DLS, super overs, declarations and penalty-run awards are not implemented. Each player, team and match is stored and saved on its own, so scoring a ball sends and saves only that match, and only the balls the server doesn't have. Opening a club downloads players, teams and a one-line summary of each match; a match's balls download only when it is opened, and ratings and stats come from the server. Spectators and other devices fetch only the balls they lack every 15 seconds; when nothing changed, the server reads only the club's revision. One device scores a match at a time: the first device to score it holds it until it ends, and another device scores only after choosing Take over scoring. Offline changes queue locally. If another device changed the same record first, its copy wins and the local one downloads as a backup. Undo sends only how far back the innings now ends; fixing an earlier ball sends the balls from just before it.
 
-For the small-club MVP, configured limits are 500 players, 80 teams, 300 matches and a 4 MB club JSON snapshot. These are application limits, separate from the provider’s storage quota. Export before archiving; an admin can connect an exported/edited copy to a fresh backend. There is no in-app backup import or automatic archive UI yet. A larger multi-season system should use per-match/event SQL storage and narrower synchronization.
+Configured limits per club are 500 players, 80 teams, 1,000 matches and 1.5 million characters of JSON per match. Finished matches are stored gzip-compressed (about a tenth of their JSON size). These are application limits, separate from the provider’s storage quota. There is no in-app backup import or automatic archive UI yet.
 
 See [installation and distribution options](docs/DISTRIBUTION.md). Apple may charge for distribution through its paid developer program; free backend/login does not make Apple distribution free. Personal-device development is possible with Xcode signing subject to Apple’s current limits.
 

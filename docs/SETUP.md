@@ -6,7 +6,7 @@ Choose one hosted backend. Cloudflare D1 supports Google Sign-In and access keys
 
 ## Recommended: Cloudflare Worker + D1
 
-As checked December 3, 2026, [D1’s free limits](https://developers.cloudflare.com/d1/platform/limits/) include 500 MB per database, 5 GB total account storage, and seven days of Time Travel recovery. [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/) includes five million rows read and 100,000 rows written per day. [Workers Free](https://developers.cloudflare.com/workers/platform/pricing/) includes 100,000 requests per day and 10 ms CPU per request. Stay on the Free plan if $0 is mandatory; usage above free quotas can interrupt service. The app’s 4 MB snapshot limit is intentionally much smaller than the database quota.
+As checked December 3, 2026, [D1’s free limits](https://developers.cloudflare.com/d1/platform/limits/) include 500 MB per database, 5 GB total account storage, and seven days of Time Travel recovery. [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/) includes five million rows read and 100,000 rows written per day. [Workers Free](https://developers.cloudflare.com/workers/platform/pricing/) includes 100,000 requests per day and 10 ms CPU per request. Stay on the Free plan if $0 is mandatory; usage above free quotas can interrupt service. Each club is limited to 1,000 matches; finished matches are stored compressed, at roughly 10 KB each.
 
 1. Create a Cloudflare account on its Free plan. Install Node 22.12+.
 2. From the repository root, build the shared files:

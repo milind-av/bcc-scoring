@@ -34,3 +34,6 @@ node_modules/
 
 # Research: downloaded match data and results computed from it (research/get-data.sh fetches it again)
 research/data/
+
+# Database backups taken before upgrades (club data, key hashes)
+backups/

@@ -11,6 +11,10 @@
       "database_id": "931f5232-cb80-4f44-a9e2-eddb5f4b02ad"
     }
   ],
+  // Score links shared before clubs existed have no club in them: they open in this club.
+  "vars": {
+    "LEGACY_CLUB": "bcc"
+  },
   "account_id": "fa0507ce4f9a3113c333662415daaceb",
   "send_metrics": false,
   "observability": {

@@ -92,14 +92,30 @@
   const runsRequired = m => { const t = target(m), c = currentInnings(m); return t === null ? null : Math.max(0, t - (c ? runs(c) : 0)); };
   const requiredRate = m => { const r = runsRequired(m), b = ballsRemaining(m); return r === null || b <= 0 ? null : r * 6 / b; };
   const otherTeam = (m, id) => id === m.teamAID ? m.teamBID : m.teamAID;
-  function result(m, teamName) {
-    if (m.status !== 'completed' || m.innings.length !== 2) return m.status === 'inningsBreak' ? 'Innings break' : 'Match in progress';
-    const first = m.innings[0], second = m.innings[1], a = runs(first), b = runs(second);
-    // At least 1: a run out on the ball that brings the winning run can't leave a side winning "by 0 wickets".
-    if (b > a) { const left = Math.max(1, maxWickets(m) - wickets(second)); return teamName(second.battingTeamID) + ' won by ' + left + ' wicket' + (left === 1 ? '' : 's'); }
-    if (a === b) return 'Match tied';
-    return teamName(first.battingTeamID) + ' won by ' + (a - b) + ' run' + (a - b === 1 ? '' : 's');
+  const result = (m, teamName) => summaryResult(summary(m), teamName);
+  // ---------- Match summaries ----------
+  // What the match list needs without the balls: the setup, and each innings as [batting team, runs, wickets, legal
+  // balls]. The server keeps one beside every match and sends only these until a match is opened; the app makes its
+  // own for a match it changes.
+  const SUMMARY_FIELDS = ['id', 'title', 'date', 'venue', 'pitchNumber', 'oversLimit', 'teamAID', 'teamBID', 'teamAPlayers', 'teamBPlayers', 'teamACaptainID', 'teamBCaptainID', 'battingFirstTeamID', 'tossNote', 'status'];
+  function summary(m) {
+    const s = {};
+    SUMMARY_FIELDS.forEach(k => { if (m[k] !== undefined && m[k] !== null) s[k] = m[k]; });
+    s.score = m.innings.map(i => [i.battingTeamID, runs(i), wickets(i), legalBalls(i)]);
+    return s;
   }
+  function summaryResult(s, teamName) {
+    const sc = s.score;
+    if (s.status !== 'completed' || sc.length !== 2) return s.status === 'inningsBreak' ? 'Innings break' : 'Match in progress';
+    const a = sc[0][1], b = sc[1][1];
+    // At least 1: a run out on the ball that brings the winning run can't leave a side winning "by 0 wickets".
+    if (b > a) { const left = Math.max(1, Math.max(1, roster(s, sc[1][0]).length - 1) - sc[1][2]); return teamName(sc[1][0]) + ' won by ' + left + ' wicket' + (left === 1 ? '' : 's'); }
+    if (a === b) return 'Match tied';
+    return teamName(sc[0][0]) + ' won by ' + (a - b) + ' run' + (a - b === 1 ? '' : 's');
+  }
+  const summaryWinner = s => s.status !== 'completed' || s.score.length !== 2 ? null : s.score[1][1] > s.score[0][1] ? s.score[1][0] : s.score[0][1] > s.score[1][1] ? s.score[0][0] : null;
+  // A chase under way: runs still needed and legal balls left.
+  const summaryNeed = s => s.status === 'live' && s.score.length === 2 ? { runs: Math.max(0, s.score[0][1] + 1 - s.score[1][1]), balls: Math.max(0, s.oversLimit * 6 - s.score[1][3]) } : null;
   function newMatch({ title, venue, oversLimit, teamA, teamB, battingFirstTeamID, tossNote = '', pitchNumber = '', groundAddress = '', mapsURL = '', teamAPlayers, teamBPlayers, teamACaptainID, teamBCaptainID }) {
     const m = { id: uuid(), shareToken: uuid() + uuid(), title, venue, pitchNumber, groundAddress, mapsURL, date: Date.now() / 1000, oversLimit,
       teamAID: teamA.id, teamBID: teamB.id, teamAPlayers: teamAPlayers || teamA.playerIDs.slice(), teamBPlayers: teamBPlayers || teamB.playerIDs.slice(),
@@ -369,59 +385,64 @@
     });
     return parts.join(' · ');
   }
+  const AWARD_TITLES = { mom: 'Man of the Match', batter: 'Batter of the Match', bowler: 'Bowler of the Match', fighter: 'Fighter of the Match', striker: 'Striker of the Match', top: 'Top performer' };
   // impacts: [{id, total, batting, bowling, fielding, captaincy, ...}] sorted by total (from the analytics model).
   function awards(m, impacts) {
     if (!impacts || !impacts.length) return [];
     const win = winnerID(m), lose = win ? otherTeam(m, win) : null, side = id => roster(m, m.teamAID).includes(id) ? m.teamAID : m.teamBID;
     const best = (list, score) => list.slice().sort((a, b) => score(b) - score(a) || b.total - a.total || (a.id < b.id ? -1 : 1))[0] || null;
     const faced = id => m.innings.reduce((n, i) => n + batting(i, id).balls, 0), bowled = id => m.innings.some(i => i.events.some(e => e.bowlerID === id));
-    const out = [], add = (key, title, x, why) => { if (x) out.push({ key, title, id: x.id, why, stats: statLine(m, x.id) }); };
+    const out = [], add = (key, x, why) => { if (x) out.push({ key, title: AWARD_TITLES[key], id: x.id, why, stats: statLine(m, x.id) }); };
     // Only players who did something can win: impact is measured against expectation, so on a beaten side everyone
     // involved can be below zero, and a player who neither batted, bowled nor fielded must not win on a 0.
     const involved = x => faced(x.id) > 0 || bowled(x.id) || x.fieldingChances > 0 || m.innings.some(i => i.retirements.some(r => r.playerID === x.id));
     // Man of the Match and Fighter go by match score (impact plus what award voters weigh; see Analytics.gs), when present.
     const award = x => x.matchScore === undefined ? x.total : x.matchScore;
-    add('mom', 'Man of the Match', best((win ? impacts.filter(x => side(x.id) === win) : impacts).filter(involved), award));
-    add('batter', 'Batter of the Match', best(impacts.filter(x => faced(x.id) > 0), x => x.batting));
-    add('bowler', 'Bowler of the Match', best(impacts.filter(x => bowled(x.id)), x => x.bowling));
-    if (lose) add('fighter', 'Fighter of the Match', best(impacts.filter(x => side(x.id) === lose && involved(x)), award), 'Best on the losing side');
+    add('mom', best((win ? impacts.filter(x => side(x.id) === win) : impacts).filter(involved), award));
+    add('batter', best(impacts.filter(x => faced(x.id) > 0), x => x.batting));
+    add('bowler', best(impacts.filter(x => bowled(x.id)), x => x.bowling));
+    if (lose) add('fighter', best(impacts.filter(x => side(x.id) === lose && involved(x)), award), 'Best on the losing side');
     const sr = id => { let r = 0, b = 0; m.innings.forEach(i => { const x = batting(i, id); r += x.runs; b += x.balls; }); return { r, b, sr: b ? r * 100 / b : 0 }; };
     const strikers = impacts.filter(x => sr(x.id).b >= 5).sort((a, b) => sr(b.id).sr - sr(a.id).sr || sr(b.id).r - sr(a.id).r);
-    if (strikers.length) add('striker', 'Striker of the Match', strikers[0], 'Strike rate ' + Math.round(sr(strikers[0].id).sr) + ' (min 5 balls)');
+    if (strikers.length) add('striker', strikers[0], 'Strike rate ' + Math.round(sr(strikers[0].id).sr) + ' (min 5 balls)');
     const taken = new Set(out.map(a => a.id));
     // Up to four more, but only players who added something: a negative impact is not a top performance.
-    impacts.filter(x => !taken.has(x.id) && x.total > 0 && (faced(x.id) || bowled(x.id) || x.fielding)).slice(0, 4).forEach(x => add('top', 'Top performer', x));
+    impacts.filter(x => !taken.has(x.id) && x.total > 0 && (faced(x.id) || bowled(x.id) || x.fielding)).slice(0, 4).forEach(x => add('top', x));
     return out;
   }
-  // Career numbers for one player across matches (any status; callers pick which matches count).
-  function careerStats(matches, id) {
-    const c = { matches: 0, won: 0, lost: 0, innings: 0, notOuts: 0, runs: 0, balls: 0, fours: 0, sixes: 0, high: null, thirties: 0, fifties: 0, ducks: 0,
-      legalBalls: 0, conceded: 0, wickets: 0, maidens: 0, best: null, catches: 0, runOuts: 0, stumpings: 0 };
-    matches.forEach(m => {
-      if (!m.teamAPlayers.includes(id) && !m.teamBPlayers.includes(id)) return;
-      c.matches++;
-      const w = winnerID(m), mine = m.teamAPlayers.includes(id) ? m.teamAID : m.teamBID;
-      if (w) { if (w === mine) c.won++; else c.lost++; }
-      m.innings.forEach(i => {
-        const batted = i.events.some(e => e.strikerID === id || e.nonStrikerID === id) || i.strikerID === id || i.nonStrikerID === id;
-        if (batted) {
-          const b = batting(i, id), out = dismissedIDs(i).has(id);
-          c.innings++; if (!out) c.notOuts++; c.runs += b.runs; c.balls += b.balls; c.fours += b.fours; c.sixes += b.sixes;
-          if (!c.high || b.runs > c.high.runs || (b.runs === c.high.runs && !out && c.high.out)) c.high = { runs: b.runs, out };
-          if (b.runs >= 50) c.fifties++; else if (b.runs >= 30) c.thirties++;
-          if (out && b.runs === 0) c.ducks++;
-        }
-        if (i.events.some(e => e.bowlerID === id)) {
-          const x = bowling(i, id), perOver = {}; let legal = 0;
-          i.events.forEach(e => { const o = Math.floor(legal / 6), y = perOver[o] = perOver[o] || { b: e.bowlerID, r: 0, n: 0 }; if (y.b !== e.bowlerID) y.b = null; y.r += e.delivery.batRuns + (isLegal(e.delivery.extra) ? 0 : e.delivery.extraRuns); if (isLegal(e.delivery.extra)) { y.n++; legal++; } });
-          c.maidens += Object.values(perOver).filter(y => y.b === id && y.n === 6 && y.r === 0).length;
-          c.legalBalls += x.balls; c.conceded += x.runs; c.wickets += x.wickets;
-          if (!c.best || x.wickets > c.best.w || (x.wickets === c.best.w && x.runs < c.best.r)) c.best = { w: x.wickets, r: x.runs };
-        }
-        i.events.forEach(e => { const f = e.delivery.fielding; if (!f || f.playerID !== id) return; if (f.kind === 'catchTaken' || f.kind === 'brilliantCatch') c.catches++; if (f.kind === 'runOut') c.runOuts++; if (f.kind === 'stumping') c.stumpings++; });
-      });
+  // Career numbers for one player across matches (any status; callers pick which matches count). careerAdd adds one
+  // match to a running count (the server keeps one per player, so a finished match is added on its own) and
+  // careerTotals adds the averages and rates.
+  const careerCount = () => ({ matches: 0, won: 0, lost: 0, innings: 0, notOuts: 0, runs: 0, balls: 0, fours: 0, sixes: 0, high: null, thirties: 0, fifties: 0, ducks: 0,
+    legalBalls: 0, conceded: 0, wickets: 0, maidens: 0, best: null, catches: 0, runOuts: 0, stumpings: 0 });
+  function careerStats(matches, id) { const c = careerCount(); matches.forEach(m => careerAdd(c, m, id)); return careerTotals(c); }
+  function careerAdd(c, m, id) {
+    if (!m.teamAPlayers.includes(id) && !m.teamBPlayers.includes(id)) return c;
+    c.matches++;
+    const w = winnerID(m), mine = m.teamAPlayers.includes(id) ? m.teamAID : m.teamBID;
+    if (w) { if (w === mine) c.won++; else c.lost++; }
+    m.innings.forEach(i => {
+      const batted = i.events.some(e => e.strikerID === id || e.nonStrikerID === id) || i.strikerID === id || i.nonStrikerID === id;
+      if (batted) {
+        const b = batting(i, id), out = dismissedIDs(i).has(id);
+        c.innings++; if (!out) c.notOuts++; c.runs += b.runs; c.balls += b.balls; c.fours += b.fours; c.sixes += b.sixes;
+        if (!c.high || b.runs > c.high.runs || (b.runs === c.high.runs && !out && c.high.out)) c.high = { runs: b.runs, out };
+        if (b.runs >= 50) c.fifties++; else if (b.runs >= 30) c.thirties++;
+        if (out && b.runs === 0) c.ducks++;
+      }
+      if (i.events.some(e => e.bowlerID === id)) {
+        const x = bowling(i, id), perOver = {}; let legal = 0;
+        i.events.forEach(e => { const o = Math.floor(legal / 6), y = perOver[o] = perOver[o] || { b: e.bowlerID, r: 0, n: 0 }; if (y.b !== e.bowlerID) y.b = null; y.r += e.delivery.batRuns + (isLegal(e.delivery.extra) ? 0 : e.delivery.extraRuns); if (isLegal(e.delivery.extra)) { y.n++; legal++; } });
+        c.maidens += Object.values(perOver).filter(y => y.b === id && y.n === 6 && y.r === 0).length;
+        c.legalBalls += x.balls; c.conceded += x.runs; c.wickets += x.wickets;
+        if (!c.best || x.wickets > c.best.w || (x.wickets === c.best.w && x.runs < c.best.r)) c.best = { w: x.wickets, r: x.runs };
+      }
+      i.events.forEach(e => { const f = e.delivery.fielding; if (!f || f.playerID !== id) return; if (f.kind === 'catchTaken' || f.kind === 'brilliantCatch') c.catches++; if (f.kind === 'runOut') c.runOuts++; if (f.kind === 'stumping') c.stumpings++; });
     });
-    const outs = c.innings - c.notOuts;
+    return c;
+  }
+  function careerTotals(count) {
+    const c = Object.assign({}, count), outs = c.innings - c.notOuts;
     return Object.assign(c, { average: outs ? c.runs / outs : null, strikeRate: c.balls ? c.runs * 100 / c.balls : null, overs: overs(c.legalBalls),
       economy: c.legalBalls ? c.conceded * 6 / c.legalBalls : null, bowlingAverage: c.wickets ? c.conceded / c.wickets : null,
       highScore: c.high ? c.high.runs + (c.high.out ? '' : '*') : '–', bestBowling: c.best ? c.best.w + '/' + c.best.r : '–' });
@@ -702,6 +723,6 @@
   const api = { ScoringError, rescore, ballNumber, canFix, firstFixable, EXTRAS, DISMISSALS, FIELDING, uuid, isLegal, delivery, total, completedRuns, label,
     runs, wickets, legalBalls, overs, extras, runRate, dismissedIDs, keeperID, freeHit, lastOverBowlerID, currentOver, batting, bowling,
     currentInnings, roster, captain, setToss, toss, setSquads, participants, transferRecord, target, maxWickets, ballsRemaining, runsRequired, requiredRate, otherTeam, result, newMatch, mapsLink,
-    bowlerOvers, bowlingLimit, bowlingLimitText, bowlingLimitReason, beginInnings, selectBatter, selectBowler, injuredBowler, overStart, swapStrike, score, changeKeeper, retire, endInnings, canUndo, undo, undoTarget, battersSoFar, overList, replaceBatter, replaceOverBowler, winnerID, statLine, awards, careerStats, overs };
+    bowlerOvers, bowlingLimit, bowlingLimitText, bowlingLimitReason, beginInnings, selectBatter, selectBowler, injuredBowler, overStart, swapStrike, score, changeKeeper, retire, endInnings, canUndo, undo, undoTarget, battersSoFar, overList, replaceBatter, replaceOverBowler, winnerID, statLine, awards, AWARD_TITLES, careerStats, careerCount, careerAdd, careerTotals, summary, summaryResult, summaryWinner, summaryNeed, overs };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.BCCEngine = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -41,6 +41,11 @@ function randomDelivery(m, i) {
 function invariants(m, state, where) {
   const ctx = where;
   try { S.validateState_(state); } catch (e) { report('SERVER REJECTS: ' + e.message, where, ctx); }
+  // The match list shows summaries: their score and "need X from Y" must agree with the whole match.
+  const sum = E.summary(m), need = E.summaryNeed(sum), cur = E.currentInnings(m);
+  if (JSON.stringify(sum.score) !== JSON.stringify(m.innings.map(i => [i.battingTeamID, E.runs(i), E.wickets(i), E.legalBalls(i)]))) report('summary score differs', JSON.stringify(sum.score), ctx);
+  if (need && (need.runs !== E.runsRequired(m) || need.balls !== E.ballsRemaining(m))) report('summary need differs', JSON.stringify(need) + ' vs ' + E.runsRequired(m) + '/' + E.ballsRemaining(m), ctx);
+  if (E.summaryWinner(sum) !== E.winnerID(m)) report('summary winner differs', String(E.summaryWinner(sum)), ctx);
   m.innings.forEach((i, n) => {
     const bat = E.roster(m, i.battingTeamID), bowl = E.roster(m, i.bowlingTeamID), R = E.runs(i), legal = E.legalBalls(i);
     const batSum = bat.reduce((s, id) => s + E.batting(i, id).runs, 0);

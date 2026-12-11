@@ -64,9 +64,10 @@ export const KINDS = ['overs', 'wickets', 'milestones', 'results'];
 export function cleanPrefs(p) { return Object.fromEntries(KINDS.map(k => [k, !p || p[k] !== false])); }
 
 // Sends each message to every subscription that wants its kind. Capped per save (Worker subrequest limit).
-export async function deliver(env, messages) {
+// Only browsers following this club get its messages.
+export async function deliver(env, messages, clubID) {
   if (!messages.length || !env.VAPID_JWK) return { sent: 0 };
-  const { results } = await env.DB.prepare('SELECT endpoint, p256dh, auth, prefs FROM push_subscriptions ORDER BY updated_at DESC LIMIT 200').all();
+  const { results } = await env.DB.prepare('SELECT endpoint, p256dh, auth, prefs FROM push_subscriptions WHERE club_id = ? ORDER BY updated_at DESC LIMIT 200').bind(clubID).all();
   let sent = 0, budget = Number(env.PUSH_BUDGET || 40);
   const gone = [];
   for (const m of messages) for (const s of results) {
@@ -77,6 +78,7 @@ export async function deliver(env, messages) {
     const r = await sendPush(env, s, m);
     if (r === 'gone') gone.push(s.endpoint); else if (r === 'ok') sent++;
   }
+  // A browser that dropped its subscription dropped it for every club.
   if (gone.length) await env.DB.batch(gone.map(e => env.DB.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').bind(e)));
   return { sent, gone: gone.length };
 }
@@ -109,12 +111,13 @@ const topicFor = m => ('s' + String(m.id).replace(/[^A-Za-z0-9]/g, '')).slice(0,
 
 // Compares the club before and after a save and returns the notifications it calls for. A match that did not
 // exist before (an import, or one created ready-made) is silent; so are corrections to balls already scored.
-export function liveMessages(before, after, awardsFor) {
+// opts.base is where a tap opens the app for this club (e.g. /app/?club=bcc); the match page is added to it.
+export function liveMessages(before, after, awardsFor, opts = {}) {
   const out = [];
   for (const m of after.matches) {
     const prev = before.matches.find(x => x.id === m.id);
     if (!prev || !['live', 'inningsBreak', 'completed'].includes(m.status)) continue;
-    const url = '/app/#/m/' + m.id;
+    const url = (opts.base || '/app/') + '#/m/' + m.id;
     if (prev.status === 'scheduled' && m.status === 'live' && m.innings.length) {
       const inn = m.innings[0];
       out.push({ kind: 'results', title: 'Match started: ' + m.title, body: teamName(after, inn.battingTeamID) + ' batting' + (m.tossNote ? ' · ' + m.tossNote : '') + '\n' + m.oversLimit + ' overs a side', tag: tagFor(m), url, ttl: 3600 });

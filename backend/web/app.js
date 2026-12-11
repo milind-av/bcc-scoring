@@ -1,12 +1,15 @@
-/* BCC Scoring web app. Talks to the same /api as the iPhone app: same keys, roles, revisions and data format.
- * Every change is applied to a local copy first (saved in this browser), then sent with an optimistic revision check. */
+/* Crease web app: club cricket scoring for many clubs. A sign-in (Google or an access key) opens one club at a time;
+ * every request names that club. Every change is applied to a local copy first (saved in this browser), then sent
+ * with an optimistic revision check. */
 (function () {
   'use strict';
   const E = BCCEngine;
   const $ = id => document.getElementById(id);
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clone = v => JSON.parse(JSON.stringify(v));
-  const STORE = 'bcc.web.v1', KEYSTORE = 'bcc.web.key';
+  // Storage names predate the multi-club app; they stay so nobody is signed out by the upgrade.
+  const STORE = 'bcc.web.v1', KEYSTORE = 'bcc.web.key', LASTCLUB = 'bcc.web.club';
+  const APP_NAME = 'Crease';
   // A random code this browser makes for itself, so the owner can count devices per key. Nothing about the device is in it.
   const DEVICE = (() => {
     try {
@@ -20,13 +23,53 @@
   const LOGO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" aria-hidden="true"><g fill="#D5F478"><rect x="280" y="300" width="172" height="38" rx="19"/><rect x="476" y="300" width="172" height="38" rx="19"/><rect x="300" y="360" width="48" height="330" rx="24"/><rect x="440" y="360" width="48" height="330" rx="24"/><rect x="580" y="360" width="48" height="330" rx="24"/><rect x="230" y="724" width="564" height="32" rx="16"/></g><circle cx="722" cy="264" r="64" fill="#D5F478"/><path d="M692 209 Q670 264 708 323 M717 202 Q694 259 733 327" fill="none" stroke="#103C32" stroke-width="6" stroke-linecap="round"/></svg>';
 
   // ---------- Local state ----------
-  let S = { state: { revision: 0, players: [], teams: [], matches: [] }, role: 'player', email: null, pending: false, conflict: false };
-  try { const saved = JSON.parse(localStorage.getItem(STORE) || 'null'); if (saved && saved.state) S = Object.assign(S, saved); } catch (e) { /* start fresh */ }
+  // S.club is the open club ({ id, slug, name, shortName }); null until one is chosen. S.state.revision is the club
+  // revision this copy is up to date with. S.state.matches holds each match's summary (engine.summary): the setup and
+  // the score, without the balls.
+  // S.full: the whole matches on this device (opened, scored or created here), by ID. Each gets only its new balls.
+  // S.recs: for each record this copy has ('p:id', 't:id', 'm:id'), [revision, fingerprint of its JSON (a match's
+  //   whole JSON, if it is here), position, deleted]. A record whose JSON no longer matches its fingerprint was
+  //   changed here and goes up on the next sync. null until the club is first loaded this way.
+  // S.shapes: for each whole match here, the shape of the server's copy (see sync.js), so only new balls travel.
+  // S.scoring: which device scores each live match: { here, you, since, seen }.
+  // S.want: records to fetch whole on the next sync (a match being opened, after a conflict, or a delta this copy
+  //   couldn't use).
+  // S.stats: the server's stats rows this device shows, { key: { h: hash, d: data, at: the club file's hash then } }:
+  //   '' the club's ratings and career numbers, 'm:id' a finished match, 'p:id' a player's history (see stats.mjs).
+  const blank = () => ({ state: { revision: 0, players: [], teams: [], matches: [] }, full: {}, stats: {}, role: 'player', email: null, club: null, pending: false, conflict: false, recs: null, shapes: {}, scoring: {}, want: [] });
+  let S = blank(), loaded = false;
+  const clubName = () => S.club ? S.club.name : APP_NAME, clubShort = () => S.club ? S.club.shortName : 'Club';
   let key = localStorage.getItem(KEYSTORE) || sessionStorage.getItem(KEYSTORE) || '';
-  const ui = { syncing: false, issue: null, lastSynced: null, generation: 0, season: null, form: {}, sheet: null, tab: {}, keys: null, members: null, devices: null, newKey: null, busy: false, redo: {} };
+  const ui = { syncing: false, issue: null, lastSynced: null, generation: 0, statKeys: new Set(), form: {}, sheet: null, tab: {}, keys: null, members: null, devices: null, newKey: null, busy: false, redo: {}, clubs: null, clubsMeta: {}, allClubs: null };
+  // The club copy lives in IndexedDB, which has room for many seasons (localStorage stops at about 5 MB). A copy
+  // saved in localStorage by an earlier version moves over once.
+  const IDB = (() => {
+    let opened = null;
+    const open = () => opened || (opened = new Promise((resolve, reject) => { const r = indexedDB.open('crease', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); }));
+    const run = (mode, fn) => open().then(db => new Promise((resolve, reject) => { const t = db.transaction('kv', mode), req = fn(t.objectStore('kv')); t.oncomplete = () => resolve(req.result); t.onerror = t.onabort = () => reject(t.error); }));
+    return { get: k => run('readonly', s => s.get(k)), set: (k, v) => run('readwrite', s => s.put(v, k)), del: k => run('readwrite', s => s.delete(k)) };
+  })();
+  async function loadStored() {
+    let text = null;
+    try { text = await IDB.get(STORE); } catch (e) { /* no IndexedDB here: localStorage below */ }
+    const old = localStorage.getItem(STORE);
+    if (!text && old) { text = old; try { await IDB.set(STORE, old); localStorage.removeItem(STORE); } catch (e) { /* stays in localStorage */ } }
+    try {
+      const saved = JSON.parse(text || 'null');
+      // A copy from before summaries holds every match whole.
+      if (saved && saved.state && !saved.full) { saved.full = Object.fromEntries(saved.state.matches.map(m => [m.id, m])); saved.state.matches = saved.state.matches.map(E.summary); }
+      if (saved && saved.state) S = Object.assign(blank(), saved);
+    } catch (e) { /* start fresh */ }
+    loaded = true;
+  }
+  // Writes one at a time; a change made while one is being written is written straight after it.
+  let writing = null, writeAgain = false;
   function persist() {
-    try { localStorage.setItem(STORE, JSON.stringify(S)); }
-    catch (e) { toast('This browser could not save the club copy. Free some storage, or export a backup from Club.'); }
+    if (writing) { writeAgain = true; return; }
+    const text = JSON.stringify(S);
+    writing = IDB.set(STORE, text).catch(() => {
+      try { localStorage.setItem(STORE, text); } catch (e) { toast('This browser could not save the club copy. Free some storage, or export a backup from Club.'); }
+    }).then(() => { writing = null; if (writeAgain) { writeAgain = false; persist(); } });
   }
   const canManage = () => S.role === 'owner' || S.role === 'admin';
   const canScore = () => S.role !== 'player';
@@ -35,12 +78,30 @@
   const team = id => teams().find(t => t.id === id);
   const name = id => (player(id) || {}).name || 'Select player';
   const teamName = id => (team(id) || {}).name || 'Team';
-  const match = id => matches().find(m => m.id === id);
-  function season() {
-    if (!ui.season) { try { ui.season = season_(S.state); } catch (e) { ui.season = { ratings: {}, matches: {} }; } }
-    return ui.season;
+  const summaryOf = id => matches().find(m => m.id === id);
+  const match = id => S.full[id] || null;
+  // Opening a match that isn't here fetches it whole on the next sync.
+  function fetchMatch(id) { if (!S.want.some(w => w.k === 'm' && w.id === id)) { S.want.push({ k: 'm', id }); sync(); } }
+  const loadingMatch = id => summaryOf(id) ? (fetchMatch(id), matchCard(summaryOf(id)) + '<div class="tiny">' + (navigator.onLine ? 'Loading the match…' : 'This match isn’t on this device yet. Connect to load it.') + '</div>') : empty('Match unavailable', 'It may have been removed.');
+  // Ratings, career numbers and analysis come from the server (S.stats). A row a screen shows is asked for on the
+  // next sync until it is up to date with the club's stats file; until then the screen shows what this device has.
+  const STATS0 = { ratings: {}, career: {}, impact: {}, awards: {}, held: 0, dropped: 0 };
+  const stats = () => (S.stats[''] && S.stats[''].d) || STATS0;
+  function statRow(key) {
+    const x = S.stats[key];
+    if ((!x || x.at !== (S.stats[''] || {}).h) && !ui.statKeys.has(key)) { ui.statKeys.add(key); setTimeout(sync); }
+    return x ? x.d : null;
   }
-  const rating = id => season().ratings[id] || freshRatings_();
+  const rating = id => stats().ratings[id] || freshRatings_();
+  // A finished match's impact, awards and the squads' strength before it, from the server; for a match under way (or
+  // until the server's arrive) worked out here.
+  function analysisOf(m) {
+    const a = m.status === 'completed' && statRow('m:' + m.id);
+    if (a) return a;
+    const impacts = impacts_(m, stats().ratings, catchRate_(stats()));
+    return { impacts, before: null, awards: m.status === 'completed' ? E.awards(m, impacts) : [] };
+  }
+  const ratingsBefore = m => { const a = m.status === 'completed' && statRow('m:' + m.id); return a ? Object.assign({}, stats().ratings, a.before) : stats().ratings; };
   // Regular = played in at least half of the club's last 8 matches, unless an admin pinned the player
   // (player.regular true/false). Attendance alone decides when nothing is pinned.
   function attendance() {
@@ -62,37 +123,159 @@
   // ---------- Server ----------
   async function call(action, extra) {
     let response;
-    try { response = await fetch('/api', { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', body: JSON.stringify(Object.assign({ action, key, device: DEVICE }, extra || {})) }); }
+    try { response = await fetch('/api', { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', body: JSON.stringify(Object.assign({ action, key, device: DEVICE, club: S.club ? S.club.id : undefined }, extra || {})) }); }
     catch (e) { const err = new Error('You are offline. Changes stay saved in this browser and sync when you reconnect.'); err.code = 'OFFLINE'; throw err; }
     let body;
     try { body = await response.json(); } catch (e) { throw new Error('The server returned an unexpected response.'); }
-    if (!body.ok) { const err = new Error(body.error || 'Request failed.'); err.code = body.code || 'SERVER'; throw err; }
+    if (!body.ok) { const err = new Error(body.error || 'Request failed.'); err.code = body.code || 'SERVER'; err.body = body; throw err; }
     return body;
   }
+  // ---------- Sync ----------
+  // Every 15 seconds and after every change: send the records changed here (a match being scored as just its new
+  // balls), and get the records other devices changed since S.state.revision (a match this copy follows, again as
+  // just the balls it lacks). When nothing changed anywhere, the answer is a few bytes.
+  const LIVE = ['live', 'inningsBreak'], LISTS = { p: 'players', t: 'teams', m: 'matches' };
+  const recKey = (k, id) => k + ':' + id;
+  const gunzips = typeof DecompressionStream !== 'undefined';
+  function outgoing() {
+    const changes = [], sent = {}, here = new Set(), skip = new Set(S.want.map(r => recKey(r.k, r.id)));
+    for (const k of ['p', 't', 'm']) {
+      const list = S.state[LISTS[k]], known = Object.keys(S.recs).filter(x => x[0] === k).map(x => S.recs[x][2]);
+      let low = known.length ? Math.min(...known) : 0, high = known.length ? Math.max(...known) : -1;
+      list.forEach((item, i) => {
+        // A match changes only through its whole copy here.
+        const key = recKey(k, item.id), rec = S.recs[key], x = k === 'm' ? S.full[item.id] : item;
+        here.add(key);
+        if (skip.has(key) || !x) return;
+        const h = BCCSync.hash(JSON.stringify(x));
+        if (rec && !rec[3] && rec[1] === h) return;
+        // A new match goes first (as the app shows it), a new player or team last.
+        const pos = rec ? rec[2] : i === 0 && list.length > 1 ? --low : ++high, c = { k, id: x.id, base: rec ? rec[0] : 0, pos };
+        if (k === 'm' && rec && !rec[3] && S.shapes[x.id]) c.d = BCCSync.delta(x, S.shapes[x.id]); else c.data = x;
+        changes.push(c); sent[key] = { h, pos, match: k === 'm' ? x : null };
+      });
+    }
+    for (const key in S.recs) if (!here.has(key) && !S.recs[key][3] && !skip.has(key)) { changes.push({ k: key[0], id: key.slice(2), base: S.recs[key][0], pos: S.recs[key][2], del: 1 }); sent[key] = { del: true, pos: S.recs[key][2] }; }
+    return { changes, sent };
+  }
+  function markSent(sent, revision) {
+    for (const key in sent) {
+      const x = sent[key], id = key.slice(2);
+      S.recs[key] = x.del ? [revision, '', x.pos, 1] : [revision, x.h, x.pos, 0];
+      if (key[0] === 'm') { if (x.match) S.shapes[id] = BCCSync.shape(x.match); else delete S.shapes[id]; }
+    }
+  }
+  // Records and stats rows as received: JSON text, gzip (base64), or for a match its summary or a delta on the copy
+  // here. Unpacking may wait, so it happens before anything in S changes.
+  const unwire = x => x.j !== undefined ? x.j : x.z === undefined ? null : new Response(new Blob([Uint8Array.from(atob(x.z), c => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  async function decode(res) {
+    const records = [], stats = {};
+    for (const r of res.records || []) records.push({ r, text: await unwire(r) });
+    for (const k in res.stats || {}) { const text = await unwire(res.stats[k]); stats[k] = text === null ? null : JSON.parse(text); }
+    return { records, stats };
+  }
+  // Applies received records to this copy, without waiting, so no tap lands half way. A record changed here that
+  // another device changed first is replaced by theirs (and this copy of it downloads as a backup), unless it was
+  // asked for (wanted), which means that already happened.
+  function applyRecords(res, { records, stats }, wanted) {
+    const lists = res.full ? { p: [], t: [], m: [] } : { p: S.state.players.slice(), t: S.state.teams.slice(), m: S.state.matches.slice() };
+    if (res.full) { S.recs = {}; S.shapes = {}; S.full = {}; }
+    const replaced = [];
+    let added = false;
+    for (const { r, text } of records) {
+      const key = recKey(r.k, r.id), list = lists[r.k], at = list.findIndex(x => x.id === r.id), rec = S.recs[key];
+      // What this device has of it: for a match, its whole copy (a summary alone can't have been changed here).
+      const local = r.k === 'm' ? at >= 0 && S.full[r.id] || null : at >= 0 ? list[at] : null;
+      const dirty = !res.full && !wanted.has(key) && (local ? !rec || rec[3] || BCCSync.hash(JSON.stringify(local)) !== rec[1] : at < 0 && Boolean(rec && !rec[3]));
+      let value = null, json = '';
+      if (r.d) { value = BCCSync.apply(local, r.d); if (!value || dirty) { S.want.push({ k: r.k, id: r.id }); continue; } json = JSON.stringify(value); }
+      else if (text !== null) { json = text; value = JSON.parse(text); }
+      if (dirty && local) replaced.push(local);
+      const item = r.k !== 'm' ? value : value ? E.summary(value) : r.s ? JSON.parse(r.s) : null;
+      if (item) { if (at >= 0) list[at] = item; else { list.push(item); added = true; } } else if (at >= 0) list.splice(at, 1);
+      if (r.k === 'm') { if (value) { S.full[r.id] = value; S.shapes[r.id] = BCCSync.shape(value); } else { delete S.full[r.id]; delete S.shapes[r.id]; } }
+      S.recs[key] = [r.rev, value ? BCCSync.hash(json) : '', r.pos, r.del ? 1 : 0];
+    }
+    // Stats rows: a hash alone means the copy here is still right.
+    const file = stats[''] ? res.stats[''].h : (S.stats[''] || {}).h;
+    for (const k in res.stats || {}) {
+      const x = S.stats[k] || {}, h = res.stats[k].h;
+      delete S.stats[k];   // re-added last, so the oldest rows are the ones dropped below
+      S.stats[k] = { h, d: stats[k] !== null ? stats[k] : h ? x.d : null, at: file };
+      ui.statKeys.delete(k);
+    }
+    const rows = Object.keys(S.stats).filter(k => k);
+    rows.slice(0, Math.max(0, rows.length - 30)).forEach(k => delete S.stats[k]);
+    // Keep each list in the club's order; records added here and not yet sent stay where they were put.
+    if (added || res.full) for (const k of ['p', 't', 'm']) {
+      const list = lists[k], order = new Map(list.map((x, i) => { const rec = S.recs[recKey(k, x.id)]; return [x.id, rec ? rec[2] : i === 0 ? -1e12 : 1e12 + i]; }));
+      list.sort((a, b) => order.get(a.id) - order.get(b.id));
+    }
+    S.state = { revision: res.revision, players: lists.p, teams: lists.t, matches: lists.m };
+    if (replaced.length) { exportBackup('replaced', replaced); toast('Another device changed this first. Its version is shown; yours downloaded as a backup.'); }
+    trimFull();
+    return records.length > 0 || Object.keys(stats).length > 0;
+  }
+  // Whole matches kept here: live ones, ones with changes not yet sent, the one on screen, and the 8 opened last.
+  function trimFull() {
+    const ids = Object.keys(S.full), open = route().name === 'm' || route().name === 'squads' ? route().id : null;
+    ids.slice(0, Math.max(0, ids.length - 8)).forEach(id => {
+      const m = S.full[id], rec = S.recs && S.recs[recKey('m', id)];
+      if (LIVE.includes(m.status) || id === open || !rec || BCCSync.hash(JSON.stringify(m)) !== rec[1]) return;
+      delete S.full[id]; delete S.shapes[id];
+    });
+  }
+  // Records the server refused because another device changed them first (or is scoring that match): fetch its copy.
+  function refetch(list) { list.forEach(r => { if (!S.want.some(w => w.k === r.k && w.id === r.id)) S.want.push({ k: r.k, id: r.id }); }); }
   async function sync() {
-    if (!key || ui.syncing || S.conflict) return;
+    if (!loaded || !key || !S.club || ui.syncing || S.conflict) return;
     ui.syncing = true; renderTop();
     try {
-      do {
-        const snapshot = S.state, sent = ui.generation, wasPending = S.pending;
-        const res = await call(wasPending ? 'save' : 'state', wasPending ? { state: snapshot, expectedRevision: snapshot.revision } : null);
+      for (let round = 0; round < 6; round++) {
+        const gen = ui.generation;
+        // Changes saved by an earlier version of the app (one copy of the whole club) go up the old way, once.
+        if (!S.recs && S.pending) {
+          const res = await call('save', { state: localCopy(), expectedRevision: S.state.revision });
+          if (res.role) S.role = res.role;
+          if (gen === ui.generation) S.pending = false;
+          persist(); continue;
+        }
+        const out = S.recs && S.pending ? outgoing() : { changes: [], sent: {} }, have = {};
+        if (S.recs) for (const id in S.full) if (S.shapes[id] && !out.sent[recKey('m', id)]) have[id] = S.shapes[id];
+        const want = S.want.slice(), wanted = new Set(want.map(r => recKey(r.k, r.id))), stats = { '': (S.stats[''] || {}).h || '' };
+        ui.statKeys.forEach(k => { stats[k] = (S.stats[k] || {}).h || ''; });
+        let res;
+        try { res = await call('sync', { since: S.recs ? S.state.revision : -1, have, changes: out.changes, want, stats, plain: !gunzips }); }
+        catch (e) {
+          // Theirs wins: this copy downloads as a backup, and the server's copy comes on the next round.
+          const mine = ids => ids.map(r => r.k === 'm' ? S.full[r.id] : S.state[LISTS[r.k]].find(x => x.id === r.id)).filter(Boolean);
+          if (e.code === 'CONFLICT' && e.body && e.body.conflicts) { const m = mine(e.body.conflicts); if (m.length) exportBackup('replaced', m); refetch(e.body.conflicts); toast(e.message); continue; }
+          if (e.code === 'SCORING_ELSEWHERE' && e.body) {
+            const list = e.body.matches.map(id => ({ k: 'm', id })), m = mine(list);
+            if (m.length) exportBackup('not-saved', m);
+            S.scoring = e.body.scoring || S.scoring; refetch(list); ui.changed = true; toast(e.message); continue;
+          }
+          throw e;
+        }
+        const decoded = await decode(res);
+        // Nothing below waits.
         if (res.role) S.role = res.role;
         if (res.accountEmail !== undefined) S.email = res.accountEmail;
-        if (wasPending) {
-          if (!Number.isInteger(res.revision)) throw new Error('Missing sync revision.');
-          S.state.revision = res.revision;
-          if (sent === ui.generation) S.pending = false;
-        } else if (sent === ui.generation && res.state) {
-          const changed = JSON.stringify(res.state) !== JSON.stringify(S.state);
-          S.state = res.state; if (changed) { ui.season = null; ui.attendance = null; ui.changed = true; }
-        }
+        if (res.club) S.club = res.club;
+        if (res.saved) markSent(out.sent, res.saved);
+        S.want = S.want.filter(r => !wanted.has(recKey(r.k, r.id)));
+        if (applyRecords(res, decoded, wanted)) { ui.attendance = null; ui.changed = true; }
+        if (res.scoring && JSON.stringify(res.scoring) !== JSON.stringify(S.scoring)) { S.scoring = res.scoring; ui.changed = true; }
+        if (gen === ui.generation) S.pending = false;
         persist(); ui.lastSynced = Date.now(); ui.issue = null;
-      } while (S.pending);
+        if (!S.pending && !S.want.length && !ui.statKeys.size) break;
+      }
     } catch (e) {
       ui.issue = e.message;
       // Both need the scorer to act, so show the warning card now, not at the next tap.
       if (e.code === 'CONFLICT') { S.conflict = true; ui.changed = true; }
       if (e.code === 'UNAUTHORIZED') { ui.expired = true; ui.changed = true; }
+      if (['NOT_MEMBER', 'SUSPENDED', 'NO_CLUB'].includes(e.code)) { leaveClub(e.message); ui.changed = true; }
       persist();
     } finally {
       ui.syncing = false;
@@ -100,55 +283,108 @@
       if (ui.changed && !editing()) { ui.changed = false; render(); } else renderTop();
     }
   }
+  // A change to players or teams, made on a copy so a failed change leaves nothing half done.
   function commit(change) {
-    const next = clone(S.state);
+    const next = { revision: S.state.revision, players: clone(S.state.players), teams: clone(S.state.teams), matches: S.state.matches };
     try { change(next); } catch (e) { toast(e.message || 'That change could not be saved.'); return false; }
-    S.state = next; S.pending = true; ui.generation++; ui.season = null; ui.attendance = null; persist(); render(); sync();
+    S.state = next; changed();
     return true;
   }
+  // A whole match changed here (or added, first in the list): kept, with its summary in the match list.
+  function putMatch(m, first) {
+    const list = S.state.matches.slice(), at = list.findIndex(x => x.id === m.id), s = E.summary(m);
+    if (at >= 0) list[at] = s; else if (first) list.unshift(s); else list.push(s);
+    S.full[m.id] = m; S.state = Object.assign({}, S.state, { matches: list });
+  }
+  function removeMatch(id) { delete S.full[id]; S.state = Object.assign({}, S.state, { matches: S.state.matches.filter(x => x.id !== id) }); changed(); }
+  function changed() { S.pending = true; ui.generation++; ui.attendance = null; persist(); render(); sync(); }
   function updateMatch(id, change, keepRedo) {
     if (!canScore()) return false;
+    const now = match(id);
+    if (!now) { toast('Match not found.'); return false; }
+    if (elsewhereOf(now)) { toast('This match is being scored on another device. Take over to score it here.'); render(); return false; }
     if (!keepRedo) delete ui.redo[id];
-    return commit(state => { const m = state.matches.find(x => x.id === id); if (!m) throw new Error('Match not found.'); change(m); });
+    const m = clone(now);
+    try { change(m); } catch (e) { toast(e.message || 'That change could not be saved.'); return false; }
+    putMatch(m); changed();
+    return true;
   }
+  // Sign in, then open a club: the one in the link (?club=), the only one, or the last one used; otherwise choose.
   async function connect(newKey, remember) {
     key = newKey.trim();
-    const res = await call('state');
-    if (!res.state || !res.role) throw new Error('The server returned no club data.');
-    S = { state: res.state, role: res.role, email: res.accountEmail || null, pending: false, conflict: false };
+    const res = await call('clubs', { club: undefined });
     (remember ? localStorage : sessionStorage).setItem(KEYSTORE, key);
     (remember ? sessionStorage : localStorage).removeItem(KEYSTORE);
-    ui.season = null; ui.attendance = null; ui.issue = null; ui.expired = false; ui.lastSynced = Date.now(); ui.keys = ui.members = null;
+    if (!S.pending) S = blank();
+    ui.expired = false; ui.issue = null; setClubs(res);
+    const pick = choiceOf(res.clubs);
+    if (pick) return openClub(pick);
+    persist(); location.hash = '#/clubs'; render();
+  }
+  const linkClub = () => new URLSearchParams(location.search).get('club');
+  function choiceOf(list) {
+    const active = list.filter(c => c.status === 'active'), wanted = linkClub(), last = localStorage.getItem(LASTCLUB);
+    return active.find(c => wanted && (c.slug === wanted || c.id === wanted)) || (active.length === 1 ? active[0] : null) || active.find(c => c.id === last) || null;
+  }
+  function setClubs(res) {
+    ui.clubs = res.clubs || []; ui.clubsMeta = { canCreate: res.canCreate, limit: res.clubLimit, platform: res.platform };
+    if (res.accountEmail !== undefined) S.email = res.accountEmail;
+  }
+  async function openClub(c) {
+    const switching = S.club && S.club.id !== c.id;
+    if (switching && S.pending) {
+      if (!confirm('Some changes in ' + S.club.name + ' have not reached the server. A backup file will download before you switch. Continue?')) return;
+      exportBackup('unsynced');
+    }
+    const res = await call('sync', { club: c.id, since: -1, stats: { '': '' }, plain: !gunzips });
+    if (!res.records || !res.role || !res.club) throw new Error('The server returned no club data.');
+    // Unsynced changes made before the club was known (the upgrade from the one-club app) stay and sync now.
+    const keep = S.pending && !switching;
+    if (keep) Object.assign(S, { role: res.role, email: res.accountEmail || null, club: res.club });
+    else { const decoded = await decode(res); S = Object.assign(blank(), { role: res.role, email: res.accountEmail || null, club: res.club, scoring: res.scoring || {} }); applyRecords(res, decoded, new Set()); }
+    localStorage.setItem(LASTCLUB, res.club.id);
+    ui.attendance = null; ui.issue = null; ui.expired = false; ui.lastSynced = Date.now(); ui.keys = ui.members = null; ui.redo = {}; ui.form = {}; ui.generation++;
+    if (linkClub()) history.replaceState(null, '', location.pathname + location.hash);
     persist(); location.hash = '#/'; render();
+    if (keep) sync();
+    pushCheck(true).then(() => { if (['club', 'm'].includes(route().name)) render(); });
+  }
+  // The club can no longer be opened (removed, suspended or deleted): keep a backup of unsynced work, then choose again.
+  function leaveClub(message) {
+    if (S.pending) exportBackup('unsynced');
+    const email = S.email; S = blank(); S.email = email; ui.clubs = null; ui.allClubs = null;
+    persist(); location.hash = '#/clubs'; if (message) toast(message);
   }
   async function signOut() {
     if (S.pending && !confirm('Some changes have not reached the server. A backup file will download before you sign out. Continue?')) return;
     if (S.pending) exportBackup('unsynced');
-    if (ui.push.subscribed) await pushOff(true);
+    await pushOff(true, true);
     if (S.email) { try { await call('signOut'); } catch (e) { /* session is discarded locally regardless */ } }
     if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect();
-    key = ''; localStorage.removeItem(KEYSTORE); sessionStorage.removeItem(KEYSTORE); localStorage.removeItem(STORE);
-    S = { state: { revision: 0, players: [], teams: [], matches: [] }, role: 'player', email: null, pending: false, conflict: false };
-    ui.season = null; ui.attendance = null; ui.issue = null; ui.keys = ui.members = null; location.hash = '#/'; render();
+    key = ''; localStorage.removeItem(KEYSTORE); sessionStorage.removeItem(KEYSTORE); localStorage.removeItem(STORE); IDB.del(STORE).catch(() => {});
+    S = blank();
+    ui.attendance = null; ui.issue = null; ui.keys = ui.members = null; ui.clubs = null; ui.allClubs = null; location.hash = '#/'; render();
   }
   async function reloadServer() {
     exportBackup('before-reload');
-    try {
-      const res = await call('state');
-      S.state = res.state; S.role = res.role || S.role; S.pending = false; S.conflict = false; ui.generation++; ui.season = null; ui.attendance = null; ui.issue = null; ui.lastSynced = Date.now();
-      persist(); render(); toast('Server copy loaded. Your previous copy was downloaded as a backup.', true);
-    } catch (e) { toast(e.message); }
+    Object.assign(S, { recs: null, shapes: {}, want: [], pending: false, conflict: false }); ui.generation++; ui.attendance = null; ui.issue = null;
+    persist(); await sync();
+    if (!ui.issue) toast('Server copy loaded. Your previous copy was downloaded as a backup.', true);
   }
-  function exportBackup(tag) {
-    const blob = new Blob([JSON.stringify(S.state, null, 2)], { type: 'application/json' });
+  // This device's copy: players, teams and the whole matches here (every match changed here is one of them).
+  const localCopy = () => Object.assign({}, S.state, { matches: S.state.matches.map(x => S.full[x.id]).filter(Boolean) });
+  // The whole club, from the server.
+  async function downloadClub(tag) { try { exportBackup(tag, (await call('state')).state); } catch (e) { toast(e.message); } }
+  function exportBackup(tag, data) {
+    const blob = new Blob([JSON.stringify(data || localCopy(), null, 2)], { type: 'application/json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-    a.download = 'BCC-' + (tag || 'backup') + '-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.json';
+    a.download = (S.club ? S.club.slug : 'crease') + '-' + (tag || 'backup') + '-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.json';
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
   function shareURL(m) {
     // The token is fixed when the match is created, so the link is stable; it starts working as soon as the match first reaches the server.
     if (!m.shareToken) return null;
-    return location.origin + '/?match=' + encodeURIComponent(m.id) + '&token=' + encodeURIComponent(m.shareToken);
+    return location.origin + '/?club=' + encodeURIComponent(S.club ? S.club.slug : '') + '&match=' + encodeURIComponent(m.id) + '&token=' + encodeURIComponent(m.shareToken);
   }
 
   // ---------- Routing ----------
@@ -158,9 +394,14 @@
   }
   function editing() {
     const r = route();
-    return ['new', 'edit-player', 'edit-team', 'squads'].includes(r.name) || Boolean(document.activeElement && document.activeElement.closest && document.activeElement.closest('main [data-form]')) || $('sheet').open;
+    return ['new', 'edit-player', 'edit-team', 'squads'].includes(r.name) || (r.name === 'club' && Boolean(ui.form.clubName || ui.form.clubShort)) || Boolean(document.activeElement && document.activeElement.closest && document.activeElement.closest('main [data-form]')) || $('sheet').open;
   }
-  window.addEventListener('hashchange', () => { ui.form = {}; render(); window.scrollTo(0, 0); });
+  window.addEventListener('hashchange', () => {
+    // An opened match moves to the end of S.full, so it is among the last opened (see trimFull).
+    const r = route(), m = r.name === 'm' && S.full[r.id];
+    if (m) { delete S.full[r.id]; S.full[r.id] = m; }
+    ui.form = {}; render(); window.scrollTo(0, 0);
+  });
 
   // ---------- Rendering ----------
   function syncLabel() {
@@ -172,20 +413,20 @@
     return ['Live · Cloudflare', ''];
   }
   function renderTop() {
-    const r = route(), nested = key && ['m', 'p', 'new', 'edit-player', 'edit-team', 'squads'].includes(r.name);
-    const titles = { matches: 'Matches', players: 'Players', teams: 'Teams', club: 'Club', new: 'New match', squads: 'Edit squads', 'edit-player': r.id ? 'Edit player' : 'New player', 'edit-team': r.id ? 'Edit team' : 'New team' };
-    let title = titles[r.name] || 'BCC Scoring';
-    if (r.name === 'm' && match(r.id)) title = match(r.id).title;
+    const r = route(), choosing = key && (!S.club || r.name === 'clubs'), nested = key && (['m', 'p', 'new', 'edit-player', 'edit-team', 'squads'].includes(r.name) || (choosing && S.club));
+    const titles = { matches: clubName(), players: 'Players', teams: 'Teams', club: 'Club', new: 'New match', squads: 'Edit squads', 'edit-player': r.id ? 'Edit player' : 'New player', 'edit-team': r.id ? 'Edit team' : 'New team' };
+    let title = choosing ? 'Your clubs' : titles[r.name] || clubName();
+    if (r.name === 'm' && summaryOf(r.id)) title = summaryOf(r.id).title;
     if (r.name === 'p' && player(r.id)) title = player(r.id).name;
-    const back = { m: '#/', new: '#/', squads: '#/m/' + r.id, p: '#/players', 'edit-player': r.id ? '#/p/' + r.id : '#/players', 'edit-team': '#/teams' }[r.name];
+    const back = choosing ? '#/club' : { m: '#/', new: '#/', squads: '#/m/' + r.id, p: '#/players', 'edit-player': r.id ? '#/p/' + r.id : '#/players', 'edit-team': '#/teams' }[r.name];
     const [label, tone] = syncLabel();
     $('top').innerHTML = (nested ? '<a class="back" href="' + back + '">‹ Back</a>' : '<div class="logo">' + LOGO + '</div>') +
-      '<h1>' + esc(key ? title : 'BCC Scoring APP') + '</h1>' +
-      (key ? '<button class="sync ' + tone + '" data-act="sync-status"><i></i>' + esc(label) + '</button>' : '');
+      '<h1>' + esc(key ? title : APP_NAME) + '</h1>' +
+      (key && !choosing ? '<button class="sync ' + tone + '" data-act="sync-status"><i></i>' + esc(label) + '</button>' : '');
   }
   function renderTabs() {
     const r = route().name, on = { matches: 'matches', m: 'matches', new: 'matches', players: 'players', p: 'players', 'edit-player': 'players', teams: 'teams', 'edit-team': 'teams', club: 'club' }[r];
-    $('tabs').hidden = !key;
+    $('tabs').hidden = !key || !S.club || r === 'clubs';
     $('tabs').innerHTML = [['matches', '#/', '🏏', 'Matches'], ['players', '#/players', '👤', 'Players'], ['teams', '#/teams', '🛡️', 'Teams'], ['club', '#/club', '⚙️', 'Club']]
       .map(([k, href, icon, text]) => '<a href="' + href + '" class="' + (on === k ? 'on' : '') + '"><b>' + icon + '</b>' + text + '</a>').join('');
   }
@@ -193,6 +434,7 @@
     renderTop(); renderTabs();
     const r = route(), view = $('view');
     if (!key) { view.innerHTML = signInView(); mountGoogle(); return; }
+    if (!S.club || r.name === 'clubs') { view.innerHTML = alerts() + clubsView(); loadClubs(); return; }
     const views = { matches: matchesView, m: matchView, new: newMatchView, players: playersView, p: playerView, 'edit-player': editPlayerView, teams: teamsView, 'edit-team': editTeamView, club: clubView, squads: editSquadsView };
     view.innerHTML = alerts() + (views[r.name] || matchesView)(r);
     if (r.name === 'players') filterPlayers();
@@ -200,7 +442,7 @@
   }
   function alerts() {
     if (S.conflict) return '<div class="alert"><b>Another device saved first.</b> Your copy is safe in this browser. Load the server copy (your copy downloads as a backup first), then re-enter any missing balls.<div class="row" style="margin-top:10px"><button class="btn small" data-act="reload-server">Load server copy</button><button class="btn small plain" data-act="export">Download my copy</button></div></div>';
-    if (ui.expired) return '<div class="alert">Your sign-in has expired or was revoked. <a href="#/club">Sign in again</a> from Club. Unsynced changes are kept in this browser.</div>';
+    if (ui.expired) return '<div class="alert">Your sign-in has expired or was revoked. ' + (S.club ? '<a href="#/club">Sign in again</a> from Club.' : '<a href="#" data-act="sign-out">Sign in again</a>.') + ' Unsynced changes are kept in this browser.</div>';
     return '';
   }
   // Team colour on light backgrounds; lime text in dark mode so dark colours (e.g. black) stay readable.
@@ -212,12 +454,12 @@
   // ---------- Sign in ----------
   const CREDIT = '<div class="credit">A project by Milind Patel</div>';
   function signInView() {
-    return '<div class="hero"><div class="row"><div class="logo" style="width:52px;height:52px">' + LOGO + '</div><div><div class="eyebrow">Club cricket. Connected.</div><h2 style="color:#fff">BCC Scoring APP</h2></div></div>' +
-      '<div class="small" style="color:var(--soft-ink)">Score live matches ball by ball, manage players and teams, and share live scorecards from any browser.</div></div>' +
-      (GOOGLE_CLIENT_ID ? '<div class="card"><div class="eyebrow">Club members</div><div id="google-button" style="min-height:44px"></div><div class="tiny">Use the Google account the app owner approved.</div></div>' : '') +
-      '<form class="card" data-form id="key-form"><div class="eyebrow">Access key</div><label class="field">Personal access key<input type="password" name="key" autocomplete="current-password" required minlength="20" placeholder="Paste the key from the app owner"></label>' +
+    return '<div class="hero"><div class="row"><div class="logo" style="width:52px;height:52px">' + LOGO + '</div><div><div class="eyebrow">Club cricket scoring</div><h2 style="color:#fff">' + APP_NAME + '</h2></div></div>' +
+      '<div class="small" style="color:var(--soft-ink)">Score live matches ball by ball, rate every player, and share live scorecards, for your club, free from any browser.</div></div>' +
+      (GOOGLE_CLIENT_ID ? '<div class="card"><div class="eyebrow">Sign in</div><div id="google-button" style="min-height:44px"></div><div class="tiny">Sign in with Google to open your club, or to start a new one.</div></div>' : '') +
+      '<form class="card" data-form id="key-form"><div class="eyebrow">Access key</div><label class="field">Personal access key<input type="password" name="key" autocomplete="current-password" required minlength="20" placeholder="Paste the key from your club owner"></label>' +
       '<label class="check"><input type="checkbox" name="remember" checked> Keep me signed in on this device</label>' +
-      '<button class="btn full" type="submit">Connect to club</button><div class="tiny">The key is sent only to this club’s server over HTTPS. Do not use “Keep me signed in” on a shared computer.</div></form>' +
+      '<button class="btn full" type="submit">Connect to club</button><div class="tiny">The key is sent only to the ' + APP_NAME + ' server over HTTPS. Do not use “Keep me signed in” on a shared computer.</div></form>' +
       '<div class="tiny" style="text-align:center">Spectators don’t need to sign in. Open the match link the club shares.</div>' + CREDIT;
   }
   let googleLoading = false;
@@ -244,6 +486,77 @@
     } catch (e) { toast(e.message); }
   }
 
+  // ---------- Clubs ----------
+  const ROLE_NAMES = { owner: 'Owner', admin: 'Admin', scorer: 'Scorer', player: 'Player' };
+  const countOf = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+  async function loadClubs() {
+    if (ui.clubsLoading || ui.clubs) return;
+    ui.clubsLoading = true;
+    try {
+      setClubs(await call('clubs', { club: undefined }));
+      if (ui.clubsMeta.platform) ui.allClubs = (await call('allClubs', { club: undefined })).clubs;
+      // Opened from a club's link: go straight in if it is one of yours.
+      const wanted = linkClub();
+      if (wanted) {
+        const hit = ui.clubs.find(c => c.status === 'active' && (c.slug === wanted || c.id === wanted));
+        if (hit && (!S.club || S.club.id !== hit.id)) { ui.clubsLoading = false; return openClub(hit); }
+        history.replaceState(null, '', location.pathname + location.hash);
+        if (!hit) toast('That link is for a club you’re not in.');
+      }
+      // No club open yet: the only one, or the last one used.
+      const pick = S.club ? null : choiceOf(ui.clubs);
+      if (pick) { ui.clubsLoading = false; return openClub(pick); }
+    } catch (e) { ui.clubs = ui.clubs || []; if (e.code === 'UNAUTHORIZED') ui.expired = true; else toast(e.message); }
+    ui.clubsLoading = false;
+    if (!S.club || route().name === 'clubs') render();
+  }
+  function clubsView() {
+    const list = ui.clubs, meta = ui.clubsMeta || {};
+    if (list === null) return '<div class="card"><div class="tiny">Loading your clubs…</div></div>';
+    let html = '<div class="card"><div class="eyebrow">Your clubs</div>' + (list.length
+      ? '<div class="list">' + list.map(c => '<a class="item" href="#/" data-act="open-club" data-id="' + esc(c.id) + '">' + badge({ shortName: c.shortName }) + '<div class="grow"><strong>' + esc(c.name) + '</strong><span class="tiny">' + esc(ROLE_NAMES[c.role] || c.role) + (c.status !== 'active' ? ' · suspended' : '') + (S.club && S.club.id === c.id ? ' · open now' : '') + '</span></div><span class="chev">›</span></a>').join('') + '</div>'
+      : '<div class="tiny">You’re not in a club yet. If your club already uses ' + APP_NAME + ', ask its owner to add <b>' + esc(S.email || 'your email') + '</b> in Club → Google members. Or start your own club below.</div>') + '</div>';
+    if (meta.canCreate) html += '<form class="card" data-form id="club-create"><div class="eyebrow">Start a club</div>' +
+      '<label class="field">Club name<input type="text" name="clubName" maxlength="60" required autocomplete="off" placeholder="e.g. Riverside Cricket Club" value="' + esc(ui.form.clubName || '') + '"></label>' +
+      '<label class="field">Short name<input type="text" name="clubShort" maxlength="5" autocomplete="off" autocapitalize="characters" placeholder="Up to 5 letters, e.g. RCC" value="' + esc(ui.form.clubShort || '') + '"></label>' +
+      '<button class="btn full" type="submit">Start club</button><div class="tiny">You’ll be the club’s owner: add players and teams, then invite members by email or give out access keys. Add only the details your players are happy to share: phone numbers are seen only by the club’s owners and admins, and public score links show names and stats only.' + (meta.platform ? '' : ' Each Google account can start up to ' + countOf(meta.limit || 3, 'club') + '.') + '</div></form>';
+    else if (S.email && meta.limit) html += '<div class="card tiny">You’ve started ' + countOf(meta.limit, 'club') + ', the most one account can start. Delete one to start another.</div>';
+    if (meta.platform) html += platformCard();
+    return html + '<div class="card row between"><span class="tiny">' + esc(S.email || 'Signed in with an access key') + '</span><button class="btn danger small" data-act="sign-out">Sign out</button></div>' + CREDIT;
+  }
+  // The app owner's view of every club: size, owners and activity, never a club's players or scores.
+  function platformCard() {
+    const list = ui.allClubs, kb = b => b < 1024 ? b + ' B' : b < 1048576 ? Math.round(b / 1024) + ' KB' : (b / 1048576).toFixed(1) + ' MB';
+    return '<div class="card"><div class="eyebrow">All clubs · app owner</div>' + (!list ? '<div class="tiny">Loading…</div>' :
+      '<div class="tiny">' + countOf(list.length, 'club') + '. You see each club’s size, owners and activity, not its players or scores.</div><div class="list">' + list.map(c =>
+        '<div class="item" style="display:block"><strong>' + esc(c.name) + '</strong><span class="tiny">' + esc(c.slug) + ' · ' + esc(c.owners || 'no owner') + '<br>' + countOf(c.members, 'member') + ' · ' + countOf(c.keys, 'key') + ' · ' + kb(c.bytes) + ' · ' + countOf(c.revision, 'save') + (c.lastSeen ? ' · used ' + ago(c.lastSeen) : '') + ' · started ' + new Date(c.createdAt * 1000).toLocaleDateString() + (c.status !== 'active' ? ' · <b>suspended</b>' : '') + '</span><div class="row wrap" style="margin-top:8px">' +
+        '<button class="btn plain small" data-act="owner-form" data-id="' + esc(c.id) + '">Owners</button>' +
+        '<button class="btn plain small" data-act="club-status" data-id="' + esc(c.id) + '" data-status="' + (c.status === 'active' ? 'suspended' : 'active') + '">' + (c.status === 'active' ? 'Suspend' : 'Resume') + '</button>' +
+        '<button class="btn danger small" data-act="club-delete" data-id="' + esc(c.id) + '" data-slug="' + esc(c.slug) + '" data-name="' + esc(c.name) + '">Delete</button></div></div>' +
+        (ui.ownerFor === c.id ? '<form class="card" data-form id="owner-set" data-id="' + esc(c.id) + '"><label class="field">Owner’s Google email<input type="text" inputmode="email" name="ownerEmail" autocomplete="off" placeholder="name@gmail.com" value="' + esc(ui.form.ownerEmail || '') + '"></label>' +
+          '<div class="row wrap"><button class="btn small" type="submit" data-only="0">Add as an owner</button><button class="btn soft small" type="submit" data-only="1">Make sole owner</button></div><div class="tiny">Sole owner turns the current owners into admins. They take over when they next sign in with Google.</div></form>' : '')).join('') + '</div>') + '</div>' +
+      // Set up a club for someone else: they own it from their first sign-in; you are not made a member.
+      '<form class="card" data-form id="club-for"><div class="eyebrow">Set up a club for someone</div>' +
+      '<label class="field">Club name<input type="text" name="forName" maxlength="60" autocomplete="off" value="' + esc(ui.form.forName || '') + '"></label>' +
+      '<div class="grid2"><label class="field">Short name<input type="text" name="forShort" maxlength="5" autocomplete="off" autocapitalize="characters" value="' + esc(ui.form.forShort || '') + '"></label><label class="field">Owner’s Google email<input type="text" inputmode="email" name="forEmail" autocomplete="off" placeholder="name@gmail.com" value="' + esc(ui.form.forEmail || '') + '"></label></div>' +
+      '<button class="btn small" type="submit">Set up club</button><div class="tiny">The owner sees the club when they sign in with that Google account. You see it here, not its players or scores.</div></form>';
+  }
+  // Deleting a club removes every player, match, member and key. Typing the club's address confirms it.
+  function deleteClubSheet(id, slug, cname, own) {
+    confirmSheet('Delete ' + cname + '?', 'Every player, team, match, member and access key of ' + cname + ' is deleted for good.' + (own ? ' A backup of the club downloads first.' : '') + ' This cannot be undone.', 'Delete club', async () => {
+      const typed = prompt('To confirm, type the club’s address: ' + slug);
+      if (typed === null) return;
+      if (typed.trim().toLowerCase() !== slug) return toast('Not deleted: the address didn’t match.');
+      try {
+        if (own) await downloadClub('before-delete');
+        await call('deleteClub', { club: id, confirm: slug });
+        ui.clubs = null; ui.allClubs = null;
+        if (S.club && S.club.id === id) { S.pending = false; leaveClub(); } else render();
+        toast(cname + ' deleted.', true); render();
+      } catch (e) { toast(e.message); }
+    }, true);
+  }
+
   // ---------- Matches ----------
   function matchesView() {
     const eligible = teams().filter(t => t.playerIDs.length >= 2);
@@ -259,7 +572,7 @@
       section('history', 'History', shown.filter(m => m.status === 'completed'), 'No completed matches yet.');
   }
   // Sort orders for the Matches page: [key, label, compare]. Newest first is the default.
-  const matchRuns = m => m.innings.reduce((n, inn) => n + E.runs(inn), 0);
+  const matchRuns = m => m.score.reduce((n, x) => n + x[1], 0);
   const MATCH_SORTS = [
     ['new', 'Newest first', (a, b) => b.date - a.date],
     ['old', 'Oldest first', (a, b) => a.date - b.date],
@@ -296,8 +609,8 @@
   // Pre-match chance from both squads' ratings (see preMatchChance_), shown only until the first ball: on an upcoming match's
   // card and header and in the squad pickers. It is worked out on every render from the squads as they are now, so it follows
   // any squad change, on this device or synced from another, straight away.
-  const matchChance = m => preMatchChance_(m, ratingsBefore_(season(), m));
-  const squadChance = (aIDs, bIDs) => preMatchChance_({ teamAPlayers: aIDs, teamBPlayers: bIDs }, season().ratings);
+  const matchChance = m => preMatchChance_(m, ratingsBefore(m));
+  const squadChance = (aIDs, bIDs) => preMatchChance_({ teamAPlayers: aIDs, teamBPlayers: bIDs }, stats().ratings);
   // One slim line: a two-sided bar in the teams' colours with short names. `label` leads the line in small muted text
   // (match cards, match header); `title` puts a heading above it instead (the squad pickers).
   function chanceBar(aID, bID, p, opts) {
@@ -318,12 +631,13 @@
     return body + saved;
   }
   const refreshSquadChance = () => { const el = $('squad-chance'); if (el) el.innerHTML = squadChanceCard(); };
+  // A match in the list, from its summary.
   function matchCard(m) {
     const rows = [m.teamAID, m.teamBID].map(id => {
-      const inn = m.innings.find(i => i.battingTeamID === id), t = team(id);
-      return '<div class="row">' + badge(t, 38) + '<div class="grow"><strong>' + esc(teamName(id)) + '</strong></div>' + (inn ? '<strong>' + E.runs(inn) + '/' + E.wickets(inn) + '</strong><span class="tiny">&nbsp;' + E.overs(E.legalBalls(inn)) + ' ov</span>' : '') + '</div>';
+      const inn = m.score.find(x => x[0] === id), t = team(id);
+      return '<div class="row">' + badge(t, 38) + '<div class="grow"><strong>' + esc(teamName(id)) + '</strong></div>' + (inn ? '<strong>' + inn[1] + '/' + inn[2] + '</strong><span class="tiny">&nbsp;' + E.overs(inn[3]) + ' ov</span>' : '') + '</div>';
     }).join('');
-    const foot = m.status === 'completed' ? E.result(m, teamName) : m.status === 'live' && m.innings.length === 2 ? 'Need ' + E.runsRequired(m) + ' from ' + E.ballsRemaining(m) + ' balls' : m.tossNote;
+    const need = E.summaryNeed(m), foot = m.status === 'completed' ? E.summaryResult(m, teamName) : need ? 'Need ' + need.runs + ' from ' + need.balls + ' balls' : m.tossNote;
     // Only before the first ball: once a match is under way the score says more.
     const chance = m.status === 'scheduled' ? chanceBar(m.teamAID, m.teamBID, matchChance(m), { label: 'Win chance' }) : '';
     return '<a class="card" href="#/m/' + esc(m.id) + '" style="text-decoration:none;color:inherit"><div class="row between"><div class="eyebrow">' + esc(new Date(m.date * 1000).toLocaleDateString()) + ' · ' + m.oversLimit + ' overs</div>' + pill(m.status) + '</div><h3>' + esc(m.title) + '</h3>' + rows + chance + (foot ? '<div class="tiny">' + esc(foot) + '</div>' : '') + '</a>';
@@ -345,22 +659,37 @@
     }
     return '<div class="hero"><div class="row between"><div class="eyebrow">🏏 ' + m.oversLimit + '-over match</div>' + pill(m.status) + '</div>' + body + '</div>';
   }
+  // One device scores a match at a time (the server holds it for the first device to score a ball). Elsewhere: this
+  // device shows the score as it syncs, and can take over.
+  const elsewhereOf = m => { const s = S.scoring && S.scoring[m.id]; return s && !s.here && LIVE.includes(m.status) ? s : null; };
+  const canScoreMatch = m => canScore() && !elsewhereOf(m);
+  function scoringElsewhere(m) {
+    const s = elsewhereOf(m);
+    if (!s || !canScore()) return '';
+    return '<div class="card"><div class="eyebrow">Scoring</div><b>Being scored on ' + (s.you ? 'your other device' : 'another device') + '</b><div class="tiny">Last ball ' + ago(s.seen) + '. One device scores a match at a time; the score here updates every 15 seconds.</div><button class="btn soft small" data-act="take-scoring" data-id="' + esc(m.id) + '">Take over scoring</button></div>';
+  }
+  async function takeScoring(id) {
+    try {
+      const r = await call('takeScoring', { match: id });
+      S.scoring = r.scoring || S.scoring; persist(); await sync(); render(); toast('You are scoring this match now.', true);
+    } catch (e) { toast(e.message); }
+  }
   function matchView(r) {
     const m = match(r.id);
-    if (!m) return empty('Match unavailable', 'It may have been removed, or the club copy is still loading.');
+    if (!m) return loadingMatch(r.id);
     const tab = ui.tab[m.id] || 'score', maps = E.mapsLink(m);
     let html = hero(m);
     if (m.pitchNumber || maps) html += '<div class="row between small">' + (m.pitchNumber ? '<b class="pos">Pitch ' + esc(m.pitchNumber) + '</b>' : '<span></span>') + (maps ? '<a href="' + esc(maps) + '" target="_blank" rel="noopener noreferrer">📍 Ground directions</a>' : '') + '</div>';
     html += '<div class="segment">' + [['score', 'Score'], ['card', 'Scorecard'], ['charts', 'Charts'], ['impact', 'Impact']].map(([k, t]) => '<button data-act="tab" data-id="' + esc(m.id) + '" data-tab="' + k + '" class="' + (tab === k ? 'on' : '') + '">' + t + '</button>').join('') + '</div>';
-    if (tab === 'card') return html + scorecard(m) + (canScore() && m.innings.length ? '<button class="btn soft full" data-act="replace" data-id="' + esc(m.id) + '">✎ Fix wrong batter or bowler…</button>' : '');
+    if (tab === 'card') return html + scorecard(m) + (canScoreMatch(m) && m.innings.length ? '<button class="btn soft full" data-act="replace" data-id="' + esc(m.id) + '">✎ Fix wrong batter or bowler…</button>' : '');
     if (tab === 'impact') return html + awardsCard(m) + impactView(m);
     if (tab === 'charts') return html + chartsView(m);
     const inn = E.currentInnings(m);
-    html += awardsCard(m) + pushPrompt(m);
-    if (m.status === 'scheduled' || m.status === 'inningsBreak') html += canScore() ? openingPanel(m) : '<div class="tiny">Waiting for a scorer to start the innings.</div>';
-    else if (m.status === 'live' && canScore() && inn) html += (!inn.strikerID || !inn.nonStrikerID || !inn.bowlerID) ? nextPanel(m, inn) : scoringPanel(m);
+    html += awardsCard(m) + pushPrompt(m) + scoringElsewhere(m);
+    if (m.status === 'scheduled' || m.status === 'inningsBreak') html += canScoreMatch(m) ? openingPanel(m) : elsewhereOf(m) && canScore() ? '' : '<div class="tiny">Waiting for a scorer to start the innings.</div>';
+    else if (m.status === 'live' && canScoreMatch(m) && inn) html += (!inn.strikerID || !inn.nonStrikerID || !inn.bowlerID) ? nextPanel(m, inn) : scoringPanel(m);
     const redo = (ui.redo[m.id] || []).length;
-    if (canScore() && inn && (E.canUndo(m) || redo)) {
+    if (canScoreMatch(m) && inn && (E.canUndo(m) || redo)) {
       const what = undoLabel(m);
       html += '<div class="row" style="gap:10px">' + (E.canUndo(m) ? '<button class="undo grow" data-act="undo" data-id="' + esc(m.id) + '" aria-label="Undo last ball"><span aria-hidden="true">↶</span><span>Undo' + (what ? '<small>' + esc(what) + '</small>' : '') + '</span></button>' : '') +
         (redo ? '<button class="undo redo" data-act="redo" data-id="' + esc(m.id) + '" aria-label="Redo"><span aria-hidden="true">↷</span><span>Redo<small>' + redo + ' ball' + (redo > 1 ? 's' : '') + '</small></span></button>' : '') + '</div>';
@@ -426,17 +755,17 @@
   }
   function ballChip(m, e) {
     const d = e.delivery, cls = 'ball ' + (d.wicket ? 'w' : d.batRuns >= 4 ? 'b4' : ''), i = E.currentInnings(m);
-    return canScore() && E.canFix(i, i.events.indexOf(e)) ? '<button class="' + cls + '" data-act="edit-ball" data-id="' + esc(m.id) + '" data-ball="' + esc(e.id) + '" aria-label="Fix ball ' + esc(E.label(d)) + '">' + esc(E.label(d)) + '</button>' : '<span class="' + cls + '">' + esc(E.label(d)) + '</span>';
+    return canScoreMatch(m) && E.canFix(i, i.events.indexOf(e)) ? '<button class="' + cls + '" data-act="edit-ball" data-id="' + esc(m.id) + '" data-ball="' + esc(e.id) + '" aria-label="Fix ball ' + esc(E.label(d)) + '">' + esc(E.label(d)) + '</button>' : '<span class="' + cls + '">' + esc(E.label(d)) + '</span>';
   }
   function recentBalls(m, inn) {
     const balls = inn.events.slice(-12).map(e => ballChip(m, e)).join('');
     let overs = '';
-    if (canScore() && inn.events.length - E.firstFixable(inn) > 12) {
+    if (canScoreMatch(m) && inn.events.length - E.firstFixable(inn) > 12) {
       const groups = []; let legal = 0;
       inn.events.forEach((e, k) => { if (k < E.firstFixable(inn)) { if (E.isLegal(e.delivery.extra)) legal++; return; } const o = Math.floor(legal / 6); (groups[o] = groups[o] || []).push(e); if (E.isLegal(e.delivery.extra)) legal++; });
       overs = '<details><summary class="small pos" style="cursor:pointer;font-weight:700">Fix an earlier ball…</summary><div class="list">' + groups.map((g, o) => g ? '<div class="item"><span class="tiny" style="width:48px">Over ' + (o + 1) + '</span><div class="balls grow" style="flex-wrap:wrap">' + g.map(e => ballChip(m, e)).join('') + '</div></div>' : '').reverse().join('') + '</div></details>';
     }
-    return '<div class="card"><div class="row between"><div class="eyebrow">Recent deliveries</div>' + (canScore() && balls ? '<span class="tiny">Tap a ball since the last wicket to fix it</span>' : '') + '</div>' + (balls ? '<div class="balls">' + balls + '</div>' : '<div class="tiny">Ready for the first ball</div>') + overs + '</div>';
+    return '<div class="card"><div class="row between"><div class="eyebrow">Recent deliveries</div>' + (canScoreMatch(m) && balls ? '<span class="tiny">Tap a ball since the last wicket to fix it</span>' : '') + '</div>' + (balls ? '<div class="balls">' + balls + '</div>' : '<div class="tiny">Ready for the first ball</div>') + overs + '</div>';
   }
   function crease(m, inn) {
     const bat = [inn.strikerID, inn.nonStrikerID].filter(Boolean).map(id => { const b = E.batting(inn, id); return '<tr><td>' + esc(who(m, id)) + (id === inn.strikerID ? ' <span class="pos">◀</span>' : '') + '</td><td><b>' + b.runs + '</b></td><td>' + b.balls + '</td><td>' + b.fours + '</td><td>' + b.sixes + '</td><td>' + fmt(b.strikeRate, 1) + '</td></tr>'; }).join('');
@@ -459,7 +788,7 @@
     return '<div class="card"><div class="eyebrow">End-of-over comparison</div><table><tr><th></th>' + m.innings.map(i => '<th>' + esc((team(i.battingTeamID) || {}).shortName || teamName(i.battingTeamID)) + '</th>').join('') + '</tr>' + rows + '</table></div>';
   }
   // Charts live in charts.js, shared with the public live-score page.
-  function chartsView(m) { return BCCCharts.view(m, { team, teamName, name, winCurve: x => winCurve_(x, ratingsBefore_(season(), x)), preMatch: matchChance }); }
+  function chartsView(m) { return BCCCharts.view(m, { team, teamName, name, winCurve: x => winCurve_(x, ratingsBefore(x)), preMatch: matchChance }); }
   function shareCard(m) {
     const url = shareURL(m);
     return '<div class="card"><div class="eyebrow">Public live score</div><div class="tiny">Anyone with the link can view this match’s scorecard. Phone numbers and member emails are never shown.</div>' +
@@ -492,10 +821,9 @@
     }).join('');
   }
   const AWARD_ICONS = { mom: '🏆', batter: '🏏', bowler: '🎯', fighter: '🛡️', striker: '🚀', top: '⭐' };
-  function matchImpacts(m) { const s = season(); return (s.matches[m.id] || { impacts: impacts_(m, s.ratings) }).impacts; }
   function awardsCard(m) {
     if (m.status !== 'completed') return '';
-    let list = []; try { list = E.awards(m, matchImpacts(m)); } catch (e) { return ''; }
+    const list = analysisOf(m).awards;
     if (!list.length) return '';
     const main = list.filter(a => a.key !== 'top'), top = list.filter(a => a.key === 'top');
     const row = a => '<a class="award" href="#/p/' + esc(a.id) + '"><span class="award-icon" aria-hidden="true">' + AWARD_ICONS[a.key] + '</span><span class="grow"><span class="award-title">' + esc(a.title) + (a.why ? ' · ' + esc(a.why) : '') + '</span><b>' + esc(name(a.id)) + '</b><span class="tiny">' + esc(a.stats || '') + '</span></span></a>';
@@ -503,11 +831,11 @@
   }
   function impactView(m) {
     if (!m.innings.length || !m.innings[0].events.length) return empty('No impact yet', 'MVP and impact scores appear once play begins.');
-    const s = season(), analysis = s.matches[m.id] || { impacts: impacts_(m, s.ratings), changes: [] }, names = Object.fromEntries(players().map(p => [p.id, p.name]));
+    const analysis = analysisOf(m), names = Object.fromEntries(players().map(p => [p.id, p.name]));
     const signed = n => (n >= 0 ? '+' : '') + fmt(n, 1);
     return '<div class="tiny">' + (m.status === 'completed' ? 'Final impact. Ratings updated from this match.' : 'Live estimate. Ratings update when the match completes.') + ' <a href="#/" data-act="noop"></a></div>' +
       analysis.impacts.slice(0, 22).map((i, k) => {
-        let why = ''; try { why = explanation_(i, m, names, s.ratings); } catch (e) { /* explanation is optional */ }
+        let why = ''; try { why = explanation_(i, m, names, stats().ratings); } catch (e) { /* explanation is optional */ }
         return '<div class="card"' + (k === 0 ? ' style="background:var(--deep);color:#fff"' : '') + '><div class="row between"><strong>' + (k === 0 ? '🏆 MVP · ' : '') + esc(name(i.id)) + '</strong><b class="' + (i.total >= 0 ? 'pos' : 'neg') + '"' + (k === 0 ? ' style="color:var(--lime)"' : '') + '>' + signed(i.total) + '</b></div>' +
           '<div class="row small" style="gap:14px;flex-wrap:wrap"><span>Bat ' + signed(i.batting) + '</span><span>Bowl ' + signed(i.bowling) + '</span><span>Field ' + signed(i.fielding) + '</span><span>Capt ' + signed(i.captaincy) + '</span></div>' +
           (why ? '<div class="tiny"' + (k === 0 ? ' style="color:var(--soft-ink)"' : '') + '>' + esc(why) + '</div>' : '') + '</div>';
@@ -546,8 +874,9 @@
   // Change a match's squads after it was created. Uses the same picker as New match. Captains stay as chosen.
   function editSquadsView(r) {
     const m = match(r.id);
-    if (!m) return empty('Match not found', 'It may have been deleted.');
+    if (!m) return loadingMatch(r.id);
     if (!canScore()) return empty('Scorers only', 'Ask a scorer or admin to change the squads.');
+    if (elsewhereOf(m)) return empty('Being scored on another device', 'Take over scoring from the match to change its squads here.');
     if (ui.form.squadsFor !== m.id) ui.form = { squadsFor: m.id, squadA: m.teamAPlayers.slice(), squadB: m.teamBPlayers.slice() };
     // Everyone in the squad shows up in the picker, even if they have since left the team's pool.
     const withSquad = (t, ids) => Object.assign({}, t, { playerIDs: [...new Set((t ? t.playerIDs : []).concat(ids))] });
@@ -591,9 +920,9 @@
   }
   function createMatch() {
     const f = ui.form, a = team(f.teamA), b = team(f.teamB), overs = Number(f.overs), maps = (f.maps || '').trim();
-    // Left blank, a match is named after its captains ("Rahul Goyal v Nick Gupta"), or by date if they aren't both chosen.
+    // Left blank, a match is named after its captains ("A. Captain v B. Captain"), or by date if they aren't both chosen.
     const captains = [f.squadA.includes(f.captainA) ? f.captainA : '', f.squadB.includes(f.captainB) ? f.captainB : ''];
-    const title = (f.title || '').trim() || (captains.every(Boolean) ? captains.map(name).join(' v ') : 'BCC Weekly · ' + new Date().toLocaleDateString());
+    const title = (f.title || '').trim() || (captains.every(Boolean) ? captains.map(name).join(' v ') : clubShort() + ' match · ' + new Date().toLocaleDateString());
     if (!a || !b || a.id === b.id) return toast('Select two teams.');
     if (f.squadA.length < 2 || f.squadB.length < 2) return toast('Pick at least two players for each side.');
     if (f.squadA.length > 30 || f.squadB.length > 30) return toast('Each side can have at most 30 players.');
@@ -605,7 +934,7 @@
     const m = E.newMatch({ title, venue: (f.venue || '').trim(), oversLimit: overs, teamA: a, teamB: b, battingFirstTeamID: battingFirst, tossNote: teamName(f.toss) + ' won the toss and chose to ' + f.decision.toLowerCase(),
       pitchNumber: (f.pitch || '').trim(), groundAddress: (f.address || '').trim(), mapsURL: maps, teamAPlayers: f.squadA.slice(), teamBPlayers: f.squadB.slice(),
       teamACaptainID: f.squadA.includes(f.captainA) ? f.captainA : null, teamBCaptainID: f.squadB.includes(f.captainB) ? f.captainB : null });
-    if (commit(state => state.matches.unshift(m))) { ui.form = {}; location.hash = '#/m/' + m.id; }
+    putMatch(m, true); changed(); ui.form = {}; location.hash = '#/m/' + m.id;
   }
 
   function initials(n) { return n.replace(/\(.*?\)/g, '').split(' ').filter(Boolean).slice(0, 3).map(w => w[0]).join('').toUpperCase(); }
@@ -626,7 +955,7 @@
     const shown = v => v == null ? '–' : sortKey === 'impact' ? (v > 0 ? '+' : '') + fmt(v, 1) : fmt(v, 0);
     const row = p => { const r = rating(p.id), c = stats.rows[p.id]; return '<a class="item' + (sortKey ? ' ranked' : '') + '" data-name="' + esc(p.name.toLowerCase()) + '" data-letter="' + letterOf(p.name) + '" data-cat="' + category(p) + '" data-role="' + esc(p.specialty) + '" data-played="' + r.matches + '" data-teams="' + esc(teams().filter(t => t.playerIDs.includes(p.id)).map(t => t.id).join(' ')) + '"' +
       Object.entries(c.data).map(([k, v]) => ' data-' + k + '="' + v + '"').join('') + ' href="#/p/' + esc(p.id) + '"><span class="badge' + (sortKey ? ' rank' : '') + '" style="background:color-mix(in srgb,var(--green) 12%,transparent);color:var(--green)">' + (sortKey ? '' : esc(initials(p.name))) + '</span><div class="grow"><strong>' + esc(p.name) + '</strong><span class="tiny">' + ((p.invitee ? 'Invitee · ' : isRegular(p) ? 'Regular · ' : '')) + esc(p.specialty) + (sortKey === 'captaincy' ? '' : ' · ' + r.matches + ' match' + (r.matches === 1 ? '' : 'es')) + '</span>' +
-      (sortKey === 'captaincy' ? '<span class="tiny" style="display:block"><b>' + r.captained + '/' + r.matches + ' matches as captain</b></span>' : '') +
+      (sortKey === 'captaincy' ? '<span class="tiny"><b>' + r.captained + '/' + r.matches + ' matches as captain</b></span>' : '') +
       '<span class="tiny statline bat" hidden>' + esc(c.batText) + '</span><span class="tiny statline bowl" hidden>' + esc(c.bowlText) + '</span></div>' +
       (sortKey ? '<span class="metric"><b>' + shown(value[p.id]) + '</b><small>' + PLAYER_SORTS.find(([k]) => k === sortKey)[2] + '</small></span>' : '') + '<span class="chev">›</span></a>'; };
     const strip = !sortKey && list.length > 12;
@@ -660,11 +989,9 @@
   }
   const standingText = st => st ? ordinal(st.rank) + ' of ' + st.n + ' · ' + ordinal(st.pct) + ' percentile' : '';
   function sortValues(key) {
-    const s = season(), out = {};
+    const out = {};
     if (RATED[key]) { players().forEach(p => { const r = rating(p.id); if (RATED[key](r)) out[p.id] = r[key]; }); return out; }
-    const sum = {}, n = {};
-    matches().filter(m => m.status === 'completed').forEach(m => (s.matches[m.id] ? s.matches[m.id].impacts : []).forEach(i => { sum[i.id] = (sum[i.id] || 0) + (i.total || 0); n[i.id] = (n[i.id] || 0) + 1; }));
-    Object.keys(n).forEach(id => { out[id] = sum[id] / n[id]; });
+    Object.entries(stats().impact).forEach(([id, [sum, n]]) => { out[id] = sum / n; });
     return out;
   }
   // Filters: squad list, team, matches played and role. Each is a pill-shaped dropdown; "Clear" resets them.
@@ -693,7 +1020,7 @@
   const NICE = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 7, 7.5, 8, 9, 10];
   const nice = (x, up) => { if (!(x > 0)) return 0; const k = Math.pow(10, Math.floor(Math.log10(x))), m = x / k; const c = up ? NICE.find(n => n >= m - 1e-9) : NICE.slice().reverse().find(n => n <= m + 1e-9); return +(c * k).toPrecision(3); };
   function playerStatTable() {
-    const done = matches().filter(m => m.status === 'completed'), raw = players().map(p => [p, E.careerStats(done, p.id)]);
+    const raw = players().map(p => [p, stats().career[p.id] || E.careerTotals(E.careerCount())]);
     const min = { balls: median(raw.map(([, c]) => c.balls).filter(Boolean)), bowled: median(raw.map(([, c]) => c.legalBalls).filter(Boolean)) };
     const out = { min, rows: {} };
     raw.forEach(([p, c]) => {
@@ -822,10 +1149,9 @@
   function playerView(r) {
     const p = player(r.id);
     if (!p) return empty('Player unavailable', 'This player is not in the club copy.');
-    const rt = rating(p.id), s = season();
+    const rt = rating(p.id), history = historyOf(p.id);
     // A rating bar; '–' and an empty bar for a discipline the player hasn't done yet.
     const bar = (label, v, none, key) => '<div><div class="row between small"><span>' + label + (none ? '' : ' <span class="tiny">· ' + standingText(standing(p.id, key)) + '</span>') + '</span><b>' + (none ? '–' : fmt(v, 0)) + '</b></div><div class="bar"><i style="width:' + (none ? 0 : Math.max(0, Math.min(100, v))) + '%"></i></div></div>';
-    const history = Object.entries(s.matches).map(([mid, a]) => ({ m: match(mid), c: a.changes.find(c => c.id === p.id), i: a.impacts.find(i => i.id === p.id) })).filter(x => x.m && x.c);
     const chart = careerChart(p.id, history);
     // Where the career number comes from: the start plus points from batting, bowling and fielding, in whole numbers that
     // add up to the career shown (largest remainders take the leftover points).
@@ -843,7 +1169,16 @@
       '<div class="row" style="gap:24px;align-items:flex-start"><div><div class="eyebrow">Career</div><div style="font-size:34px;font-weight:800">' + fmt(rt.career, 0) + '</div>' + (rt.matches ? '<div class="tiny">' + standingText(standing(p.id, 'career')).replace(' · ', '<br>') + '</div>' : '') + '</div><div><div class="eyebrow">Form</div><div style="font-size:34px;font-weight:800">' + fmt(rt.form, 0) + '</div></div><div><div class="eyebrow">MVP</div><div style="font-size:34px;font-weight:800">' + rt.mvpAwards + '</div></div></div>' + careerParts +
       bar('Batting', rt.batting, !rt.battingInnings, 'batting') + bar('Bowling', rt.bowling, !rt.bowlingSpells, 'bowling') + bar('Fielding', rt.fielding, !rt.matches, 'fielding') + (rt.captained ? bar('Captaincy · ' + rt.captained + ' match' + (rt.captained === 1 ? '' : 'es') + ' as captain', rt.captaincy, false, 'captaincy') : '') +
       '<div class="tiny">Every rating starts at ' + start + ' and builds up over many matches. Each innings, spell and match is judged against everyone who played that match: one better than the field raises the rating and one worse lowers it, and beating the player’s own usual level counts a little extra. So regulars who play and perform week after week climb toward 99, and nobody gets there from a few big games. Career weighs batting and bowling by the player’s role from their record; captaincy is rated on its own. Form follows the last few matches (' + start + ' is an ordinary match). Ranks and percentiles compare the player with the club’s regulars and occasionals who have done the same; invitees aren’t counted.</div></div>' + chart +
-      careerCard(p.id) + matchHistory(p.id, s);
+      careerCard(p.id) + matchHistory(p.id, history);
+  }
+  // A player's finished matches, oldest first, from the server's history: the match's summary, their ratings before and
+  // after it, impact, figures and awards.
+  function historyOf(id) {
+    let before = freshRatings_();
+    return (statRow('p:' + id) || []).map(x => {
+      const after = { career: x.r[0], batting: x.r[1], bowling: x.r[2], fielding: x.r[3], captaincy: x.r[4], captained: x.c }, out = { m: summaryOf(x.m), before, after, impact: x.i, line: x.s, won: x.w };
+      before = after; return out;
+    }).filter(x => x.m);
   }
   // Rating after every completed match, with a Career / Batting / Bowling / Fielding switch.
   // [key, switch label, full name]; the switch uses short labels so five fit on a phone.
@@ -853,38 +1188,38 @@
     const kinds = RATING_KINDS.filter(k => k[0] !== 'captaincy' || rating(id).captained);   // Captain only for players who have captained
     const kind = kinds.some(k => k[0] === ui.ratingKind) ? ui.ratingKind : 'career', label = kinds.find(k => k[0] === kind)[2];
     // The captaincy rating only moves in matches the player captained, so plot just those.
-    if (kind === 'captaincy') history = history.filter(x => (x.c.after.captained || 0) > (x.c.before.captained || 0));
+    if (kind === 'captaincy') history = history.filter(x => x.after.captained > (x.before.captained || 0));
     const short = tid => { const t = team(tid); return t ? t.shortName || t.name : '?'; }, start = freshRatings_()[kind];
     const pts = history.map(x => {
-      const m = x.m, mine = m.teamAPlayers.includes(id) ? m.teamAID : m.teamBID, other = mine === m.teamAID ? m.teamBID : m.teamAID, w = E.winnerID(m);
-      return { date: m.date, match: short(mine) + ' v ' + short(other), res: !w ? 'Tied' : w === mine ? 'Won' : 'Lost', before: x.c.before[kind] ?? start, after: x.c.after[kind] ?? start, impact: x.i ? x.i.total : 0, line: E.statLine(m, id) };
+      const m = x.m, mine = m.teamAPlayers.includes(id) ? m.teamAID : m.teamBID, other = mine === m.teamAID ? m.teamBID : m.teamAID, w = E.summaryWinner(m);
+      return { date: m.date, match: short(mine) + ' v ' + short(other), res: !w ? 'Tied' : w === mine ? 'Won' : 'Lost', before: x.before[kind], after: x.after[kind], impact: x.impact, line: x.line };
     });
     const switcher = '<div class="segment" role="tablist" aria-label="Which rating">' + kinds.map(([k, t]) => '<button role="tab" aria-selected="' + (k === kind) + '" class="' + (k === kind ? 'on' : '') + '" data-act="rating-kind" data-k="' + k + '">' + t + '</button>').join('') + '</div>';
     return BCCCharts.career(pts, { title: 'Rating progression', label, switcher, start });
   }
   function careerCard(id) {
-    const done = matches().filter(m => m.status === 'completed'), c = E.careerStats(done, id);
-    if (!c.matches) return '<div class="card"><div class="eyebrow">Career stats</div><div class="tiny">Stats appear after their first completed match.</div></div>';
+    const c = stats().career[id];
+    if (!c || !c.matches) return '<div class="card"><div class="eyebrow">Career stats</div><div class="tiny">Stats appear after their first completed match.</div></div>';
     const cell = (label, v) => '<div class="stat"><b>' + esc(v === null || v === undefined ? '–' : String(v)) + '</b><span>' + label + '</span></div>';
     const n = (v, d) => v === null ? '–' : fmt(v, d);
-    let awardCount = {}; done.forEach(m => { try { E.awards(m, matchImpacts(m)).forEach(a => { if (a.id === id && a.key !== 'top') awardCount[a.title] = (awardCount[a.title] || 0) + 1; }); } catch (e) { /* skip */ } });
-    const aw = Object.entries(awardCount);
+    const aw = Object.entries(stats().awards[id] || {}).map(([k, n]) => [E.AWARD_TITLES[k], n]);
     return '<div class="card"><div class="eyebrow">Career stats · ' + c.matches + ' match' + (c.matches === 1 ? '' : 'es') + ' · ' + c.won + ' won · ' + c.lost + ' lost</div>' +
       '<div class="tiny strong">Batting</div><div class="stats">' + cell('Inns', c.innings) + cell('Runs', c.runs) + cell('HS', c.highScore) + cell('Avg', n(c.average, 1)) + cell('SR', n(c.strikeRate, 0)) + cell('4s', c.fours) + cell('6s', c.sixes) + cell('30s / 50s', c.thirties + ' / ' + c.fifties) + '</div>' +
       (c.legalBalls ? '<div class="tiny strong">Bowling</div><div class="stats">' + cell('Overs', c.overs) + cell('Wkts', c.wickets) + cell('Best', c.bestBowling) + cell('Econ', n(c.economy, 2)) + cell('Avg', n(c.bowlingAverage, 1)) + cell('Maidens', c.maidens) + '</div>' : '') +
       '<div class="tiny strong">Fielding</div><div class="stats">' + cell('Catches', c.catches) + cell('Run outs', c.runOuts) + cell('Stumpings', c.stumpings) + '</div>' +
       (aw.length ? '<div class="tiny strong">Awards</div><div class="chips">' + aw.map(([t, k]) => '<span class="chip on">' + esc(t) + (k > 1 ? ' ×' + k : '') + '</span>').join('') + '</div>' : '') + '</div>';
   }
-  function matchHistory(id, s) {
-    const list = matches().filter(m => (m.teamAPlayers.includes(id) || m.teamBPlayers.includes(id)) && m.innings.length).sort((a, b) => b.date - a.date);
+  // Finished matches from the player's history; matches under way from their summaries.
+  function matchHistory(id, history) {
+    const live = matches().filter(m => m.status !== 'completed' && m.score.length && (m.teamAPlayers.includes(id) || m.teamBPlayers.includes(id)))
+      .map(m => ({ m, line: match(m.id) ? E.statLine(match(m.id), id) || 'Did not bat or bowl' : 'In progress' }));
+    const list = live.concat(history).sort((a, b) => b.m.date - a.m.date);
     if (!list.length) return '<div class="card"><div class="eyebrow">Match history</div><div class="tiny">No matches yet.</div></div>';
-    return '<div class="card"><div class="eyebrow">Match history</div><div class="list">' + list.map(m => {
-      const a = s.matches[m.id], ch = a && a.changes.find(c => c.id === id), imp = a && a.impacts.find(i => i.id === id), d = ch ? ch.after.career - ch.before.career : null;
-      const w = E.winnerID(m), mine = m.teamAPlayers.includes(id) ? m.teamAID : m.teamBID, res = m.status !== 'completed' ? 'Live' : !w ? 'Tied' : w === mine ? 'Won' : 'Lost';
-      let won = []; if (m.status === 'completed') { try { won = E.awards(m, a ? a.impacts : matchImpacts(m)).filter(x => x.id === id && x.key !== 'top').map(x => AWARD_ICONS[x.key] + ' ' + x.title); } catch (e) { /* skip */ } }
-      const line = E.statLine(m, id) || 'Did not bat or bowl';
-      return '<a class="item" href="#/m/' + esc(m.id) + '"><div class="grow"><strong>' + esc(m.title) + '</strong><span class="tiny">' + new Date(m.date * 1000).toLocaleDateString() + ' · ' + esc(teamName(mine)) + ' · ' + res + '</span><span class="small">' + esc(line) + '</span>' + (won.length ? '<span class="tiny">' + esc(won.join(' · ')) + '</span>' : '') + '</div>' +
-        (d === null ? '' : '<div style="text-align:right"><b class="' + (d >= 0 ? 'pos' : 'neg') + '">' + (d >= 0 ? '+' : '') + fmt(d, 1) + '</b><span class="tiny">impact ' + fmt(imp ? imp.total : 0, 1) + '</span></div>') + '</a>';
+    return '<div class="card"><div class="eyebrow">Match history</div><div class="list">' + list.map(x => {
+      const m = x.m, d = x.after ? x.after.career - x.before.career : null, w = E.summaryWinner(m), mine = m.teamAPlayers.includes(id) ? m.teamAID : m.teamBID;
+      const res = m.status !== 'completed' ? 'Live' : !w ? 'Tied' : w === mine ? 'Won' : 'Lost', won = (x.won || []).map(k => AWARD_ICONS[k] + ' ' + E.AWARD_TITLES[k]);
+      return '<a class="item" href="#/m/' + esc(m.id) + '"><div class="grow"><strong>' + esc(m.title) + '</strong><span class="tiny">' + new Date(m.date * 1000).toLocaleDateString() + ' · ' + esc(teamName(mine)) + ' · ' + res + '</span><span class="small">' + esc(x.line || 'Did not bat or bowl') + '</span>' + (won.length ? '<span class="tiny">' + esc(won.join(' · ')) + '</span>' : '') + '</div>' +
+        (d === null ? '' : '<span class="metric"><b class="' + (d >= 0 ? 'pos' : 'neg') + '">' + (d >= 0 ? '+' : '') + fmt(d, 1) + '</b><small>impact ' + fmt(x.impact, 1) + '</small></span>') + '</a>';
     }).join('') + '</div></div>';
   }
   function editPlayerView(r) {
@@ -899,7 +1234,7 @@
       '<div class="tiny">Only the owner and admins can see mobile numbers. They are never shown on public scorecards.</div>' +
       (!p && teams().length ? '<label class="check"><input type="checkbox" name="addToTeams"' + (f.addToTeams !== false ? ' checked' : '') + '> Add to ' + (teams().length === 2 ? 'both teams' : teams().length === 1 ? 'the team' : 'every team') + ' (' + teams().map(t => esc(t.name)).join(', ') + ')</label><div class="tiny">They can then be picked for either side. Untick to choose their team later in Teams.</div>' : '') +
       '<button class="btn full" type="submit">' + (p ? 'Save player' : 'Add player') + '</button>' +
-      (p ? '<button class="btn danger full" type="button" data-act="scrub" data-id="' + esc(p.id) + '">Remove personal details</button><div class="tiny">Keeps anonymous score history as “Former BCC player”.</div>' : '') + '</form>';
+      (p ? '<button class="btn danger full" type="button" data-act="scrub" data-id="' + esc(p.id) + '">Remove personal details</button><div class="tiny">Keeps anonymous score history as “Former player”.</div>' : '') + '</form>';
   }
   function savePlayer(id) {
     const f = ui.form, n = (f.name || '').trim();
@@ -962,18 +1297,26 @@
   }
 
   // ---------- Club ----------
+  function clubCard() {
+    const c = S.club, switcher = S.email ? '<a class="btn plain small" href="#/clubs">Switch or start a club</a>' : '';
+    if (S.role !== 'owner') return '<div class="card"><div class="eyebrow">Club</div><div class="row between"><div><h3>' + esc(c.name) + '</h3><div class="tiny">' + esc(c.shortName) + '</div></div>' + switcher + '</div></div>';
+    const v = (k, d) => esc(ui.form[k] != null ? ui.form[k] : d);
+    return '<form class="card" data-form id="club-settings"><div class="eyebrow">Club</div><div class="grid2"><label class="field">Club name<input type="text" name="clubName" maxlength="60" required value="' + v('clubName', c.name) + '"></label><label class="field">Short name<input type="text" name="clubShort" maxlength="5" required autocapitalize="characters" value="' + v('clubShort', c.shortName) + '"></label></div>' +
+      '<div class="tiny">Score links use the club’s address, <b>' + esc(c.slug) + '</b>, which stays the same when you rename the club.</div>' +
+      '<div class="row wrap"><button class="btn small" type="submit">Save</button>' + switcher + '<button class="btn danger small" type="button" data-act="delete-club">Delete club</button></div></form>';
+  }
   function clubView() {
     const [label] = syncLabel();
-    let html = '<div class="card"><div class="eyebrow">Your access</div><div class="row between"><div><h3>' + esc(S.role.charAt(0).toUpperCase() + S.role.slice(1)) + '</h3><div class="tiny">' + esc(S.email || 'Signed in with an access key') + '</div></div><span class="pill">' + esc(label) + '</span></div>' +
+    let html = clubCard() + '<div class="card"><div class="eyebrow">Your access</div><div class="row between"><div><h3>' + esc(ROLE_NAMES[S.role] || S.role) + '</h3><div class="tiny">' + esc(S.email || 'Signed in with an access key') + '</div></div><span class="pill">' + esc(label) + '</span></div>' +
       (ui.issue ? '<div class="alert">' + esc(ui.issue) + '</div>' : '') +
-      '<div class="tiny">Club server: ' + esc(location.host) + ' · revision ' + S.state.revision + (ui.lastSynced ? ' · checked ' + new Date(ui.lastSynced).toLocaleTimeString() : '') + '</div>' +
+      '<div class="tiny">Server: ' + esc(location.host) + ' · revision ' + S.state.revision + (ui.lastSynced ? ' · checked ' + new Date(ui.lastSynced).toLocaleTimeString() : '') + '</div>' +
       '<div class="row wrap"><button class="btn soft small" data-act="sync-now">↻ Sync now</button><button class="btn plain small" data-act="export">Download backup</button><button class="btn plain small" data-act="reload-server">Load server copy</button></div>' +
       (ui.expired ? '<button class="btn full" data-act="sign-out">Sign in again</button>' : '<button class="btn danger small" data-act="sign-out">Sign out</button>') +
-      (S.email ? '<button class="btn plain small" data-act="delete-account">Delete my member account</button>' : '') + '</div>';
+      (S.email ? '<button class="btn plain small" data-act="delete-account">Delete my account</button>' : '') + '</div>';
     html += notifyCard();
     html += '<div class="card"><div class="eyebrow">Install on your phone</div><div class="tiny">iPhone: open this page in Safari → Share → <b>Add to Home Screen</b>. Android: browser menu → <b>Install app</b>. It opens full screen and keeps working offline; scores sync when you reconnect.</div></div>';
     if (S.role === 'owner') html += keysCard() + membersCard();
-    html += '<div class="card"><div class="eyebrow">Privacy</div><div class="tiny">Phone numbers are visible only to the owner and admins. Public score links show names and match stats only. This browser keeps a copy of the club data for offline scoring, and a random device code so the owner can see how many devices use each key (no location or device details). Sign out on shared computers.</div></div>';
+    html += '<div class="card"><div class="eyebrow">Privacy</div><div class="tiny">Phone numbers are visible only to the club’s owners and admins. Public score links show names and match stats only. This browser keeps a copy of the club data for offline scoring, and a random device code so the club owner can see how many devices use each key (no location or device details). Sign out on shared computers.</div></div>';
     return html + CREDIT;
   }
   // Device counts from the server: how many browsers have used a key or member sign-in, and how many have the app open.
@@ -989,16 +1332,16 @@
   function devicesSummary() {
     const d = ui.devices;
     if (!d || ui.keys === null) return '';
-    return '<div class="row between"><div><strong>' + d.onNow + ' device' + (d.onNow === 1 ? '' : 's') + ' on now</strong><div class="tiny">' + d.devices + ' device' + (d.devices === 1 ? '' : 's') + ' signed in' + (d.since ? ' since ' + new Date(d.since * 1000).toLocaleDateString() : '') + ', yours included. On now means the app was open in the last 2 minutes; each browser counts once per key.</div></div><button class="btn plain small" data-act="refresh-devices">↻ Refresh</button></div>';
+    return '<div class="row between"><div><strong>' + d.onNow + ' device' + (d.onNow === 1 ? '' : 's') + ' on now</strong><div class="tiny">' + d.devices + ' device' + (d.devices === 1 ? '' : 's') + ' signed in' + (d.since ? ' since ' + new Date(d.since * 1000).toLocaleDateString() : '') + ', yours included. On now means the app was open in the last 10 minutes; each browser counts once per key.</div></div><button class="btn plain small" data-act="refresh-devices">↻ Refresh</button></div>';
   }
   function keysCard() {
-    const list = ui.keys === null ? '<div class="tiny">Loading…</div>' : ui.keys.length ? '<div class="list">' + ui.keys.map(k => '<div class="item"><div class="grow"><strong>' + esc(k.label) + '</strong><span class="tiny">' + esc(k.role) + ' · created ' + new Date(k.createdAt * 1000).toLocaleDateString() + deviceText(k) + '</span></div><button class="btn danger small" data-act="revoke-key" data-id="' + esc(k.id) + '">Revoke</button></div>').join('') + '</div>' : '<div class="tiny">No member keys yet.</div>';
+    const list = ui.keys === null ? '<div class="tiny">Loading…</div>' : ui.keys.length ? '<div class="list">' + ui.keys.map(k => '<div class="item"><div class="grow"><strong>' + esc(k.label) + '</strong><span class="tiny">' + esc(k.role) + ' · created ' + new Date(k.createdAt * 1000).toLocaleDateString() + deviceText(k) + '</span></div>' + (k.you ? '<span class="tiny">you</span>' : '<button class="btn danger small" data-act="revoke-key" data-id="' + esc(k.id) + '">Revoke</button>') + '</div>').join('') + '</div>' : '<div class="tiny">No member keys yet.</div>';
     return '<div class="card"><div class="eyebrow">Access keys</div>' + devicesSummary() + (ui.newKey ? '<div class="alert"><b>Copy this key now.</b> It is shown only once. Send it privately.<code class="key">' + esc(ui.newKey) + '</code><button class="btn small" data-act="copy-key">Copy key</button></div>' : '') + list +
       '<form data-form id="key-create" class="grid2"><input type="text" name="keyLabel" maxlength="80" placeholder="Label, e.g. Raj (scorer)" value="' + esc(ui.form.keyLabel || '') + '"><select name="keyRole">' + ['scorer', 'player', 'admin'].map(r => '<option' + (ui.form.keyRole === r ? ' selected' : '') + '>' + r + '</option>').join('') + '</select><button class="btn small" type="submit" style="grid-column:1/-1">Create key</button></form></div>';
   }
   function membersCard() {
-    const list = ui.members === null ? '<div class="tiny">Loading…</div>' : ui.members.length ? '<div class="list">' + ui.members.map(m => '<div class="item"><div class="grow"><strong>' + esc(m.email) + '</strong><span class="tiny">' + esc(m.role) + (m.disabled ? ' · disabled' : '') + (m.registered ? ' · signed in before' : ' · invited') + deviceText(m) + '</span></div>' + (m.role === 'owner' ? '' : '<button class="btn plain small" data-act="toggle-member" data-email="' + esc(m.email) + '" data-role="' + esc(m.role) + '" data-disabled="' + (m.disabled ? 1 : 0) + '">' + (m.disabled ? 'Enable' : 'Disable') + '</button><button class="btn danger small" data-act="remove-member" data-id="' + esc(m.id) + '">Remove</button>') + '</div>').join('') + '</div>' : '<div class="tiny">No Google members yet.</div>';
-    return '<div class="card"><div class="eyebrow">Google members</div>' + list + '<form data-form id="member-create" class="grid2"><input type="text" inputmode="email" name="memberEmail" placeholder="name@gmail.com" value="' + esc(ui.form.memberEmail || '') + '"><select name="memberRole">' + ['player', 'scorer', 'admin'].map(r => '<option' + (ui.form.memberRole === r ? ' selected' : '') + '>' + r + '</option>').join('') + '</select><button class="btn small" type="submit" style="grid-column:1/-1">Approve member</button></form><div class="tiny">Approving an email again updates its role.</div></div>';
+    const list = ui.members === null ? '<div class="tiny">Loading…</div>' : ui.members.length ? '<div class="list">' + ui.members.map(m => '<div class="item"><div class="grow"><strong>' + esc(m.email) + '</strong><span class="tiny">' + esc(m.role) + (m.disabled ? ' · disabled' : '') + (m.registered ? ' · signed in before' : ' · invited') + deviceText(m) + '</span></div>' + (m.you ? '<span class="tiny">you</span>' : '<button class="btn plain small" data-act="toggle-member" data-email="' + esc(m.email) + '" data-role="' + esc(m.role) + '" data-disabled="' + (m.disabled ? 1 : 0) + '">' + (m.disabled ? 'Enable' : 'Disable') + '</button><button class="btn danger small" data-act="remove-member" data-id="' + esc(m.id) + '">Remove</button>') + '</div>').join('') + '</div>' : '<div class="tiny">No Google members yet.</div>';
+    return '<div class="card"><div class="eyebrow">Google members</div>' + list + '<form data-form id="member-create" class="grid2"><input type="text" inputmode="email" name="memberEmail" placeholder="name@gmail.com" value="' + esc(ui.form.memberEmail || '') + '"><select name="memberRole">' + ['player', 'scorer', 'admin', 'owner'].map(r => '<option' + (ui.form.memberRole === r ? ' selected' : '') + '>' + r + '</option>').join('') + '</select><button class="btn small" type="submit" style="grid-column:1/-1">Approve member</button></form><div class="tiny">Approving an email again updates its role. Owners manage the club, its keys and its members; a club always keeps at least one.</div></div>';
   }
   async function loadOwnerData() {
     if (S.role !== 'owner' || ui.busy || (ui.keys !== null && ui.members !== null)) return;
@@ -1154,14 +1497,14 @@
     return html + '<button class="btn full" data-act="rep-go"' + (ready ? '' : ' disabled') + '>Review change…</button>';
   }
   function deleteMatchButton(m) {
-    return (canScore() && (m.status !== 'completed' || canManage()) ? '<a class="btn soft full" href="#/squads/' + esc(m.id) + '">✎ Edit squads</a>' : '') + (canManage() ? '<button class="btn full danger-text" data-act="delete-match" data-id="' + esc(m.id) + '">🗑 Delete this match</button>' : '');
+    return (canScoreMatch(m) && (m.status !== 'completed' || canManage()) ? '<a class="btn soft full" href="#/squads/' + esc(m.id) + '">✎ Edit squads</a>' : '') + (canManage() && !elsewhereOf(m) ? '<button class="btn full danger-text" data-act="delete-match" data-id="' + esc(m.id) + '">🗑 Delete this match</button>' : '');
   }
   function deleteMatch(id) {
     const m = match(id); if (!m) return;
     const balls = m.innings.reduce((n, i) => n + i.events.length, 0);
     confirmSheet('Delete “' + m.title + '”?', 'This removes the match, its ' + balls + ' ball' + (balls === 1 ? '' : 's') + ', scorecard and public link. Every player’s career stats and impact ratings are recalculated as if it was never played.', 'Delete match', () => {
       const snapshot = clone(m);
-      if (commit(state => { state.matches = state.matches.filter(x => x.id !== id); })) { delete ui.redo[id]; location.hash = '#/'; toast('Match deleted.', true, 'Undo', () => restoreMatch(snapshot)); }
+      removeMatch(id); delete ui.redo[id]; location.hash = '#/'; toast('Match deleted.', true, 'Undo', () => restoreMatch(snapshot));
     }, true);
   }
   function replaceGo() {
@@ -1186,7 +1529,7 @@
   function restoreMatch(snapshot, after) {
     const now = match(snapshot.id);
     if (after && JSON.stringify(now) !== after) return toast('The match has changed since, so this can’t be undone here. Use Fix again instead.');
-    if (commit(state => { const k = state.matches.findIndex(x => x.id === snapshot.id); if (k >= 0) state.matches[k] = snapshot; else state.matches.push(snapshot); })) toast('Restored.', true);
+    putMatch(clone(snapshot)); changed(); toast('Restored.', true);
   }
   function actionsSheet(s) {
     const m = match(s.matchID), inn = m && E.currentInnings(m);
@@ -1282,10 +1625,15 @@
     'push-off': () => pushOff(),
     'push-test': () => pushTest(),
     'push-pref': d => pushPref(d.id),
-    export: () => exportBackup('backup'),
+    export: () => downloadClub('backup'),
     'reload-server': () => confirmSheet('Load server copy?', 'Your current copy downloads as a backup first. Any balls that never reached the server will need to be re-entered.', 'Load server copy', reloadServer, true),
     'sign-out': () => signOut(),
-    'delete-account': () => confirmSheet('Delete member account?', 'This removes your Google membership and signs you out everywhere. The app owner can invite you again.', 'Delete my account', async () => { try { await call('deleteAccount'); S.email = null; await signOut(); } catch (e) { toast(e.message); } }, true),
+    'open-club': async d => { const c = (ui.clubs || []).find(x => x.id === d.id); if (!c) return; if (c.status !== 'active') return toast('This club is suspended. Contact the app owner.'); try { await openClub(c); } catch (e) { toast(e.message); } },
+    'club-status': async d => { try { await call('setClubStatus', { club: d.id, status: d.status }); ui.clubs = null; ui.allClubs = null; render(); toast(d.status === 'active' ? 'Club resumed.' : 'Club suspended.', true); } catch (e) { toast(e.message); } },
+    'owner-form': d => { ui.ownerFor = ui.ownerFor === d.id ? null : d.id; ui.form.ownerEmail = ''; render(); },
+    'club-delete': d => deleteClubSheet(d.id, d.slug, d.name, S.club && S.club.id === d.id),
+    'delete-club': () => deleteClubSheet(S.club.id, S.club.slug, S.club.name, true),
+    'delete-account': () => confirmSheet('Delete your account?', 'This removes your Google sign-in and every club membership, and signs you out everywhere. Clubs can invite you again.', 'Delete my account', async () => { try { await call('deleteAccount'); S.email = null; await signOut(); } catch (e) { toast(e.message); } }, true),
     tab: d => { ui.tab[d.id] = d.tab; render(); },
     'pf-clear': () => { ui.playerFilter = {}; render(); },
     'mf-clear': () => { ui.matchFilter = {}; render(); },
@@ -1347,6 +1695,11 @@
     'rep-set': d => { const s = ui.sheet; if (!s || s.kind !== 'replace') return; if (d.k === 'n') { s.n = Number(d.v); s.from = s.to = s.over = null; } else if (d.k === 'mode') { s.mode = d.v; s.from = s.to = s.over = null; } else { s[d.k] = d.v; if (d.k !== 'to') s.to = null; } renderSheet(); },
     'rep-go': () => replaceGo(),
     'delete-match': d => deleteMatch(d.id),
+    'take-scoring': d => {
+      const m = match(d.id), s = m && elsewhereOf(m);
+      if (!s) return render();
+      confirmSheet('Take over scoring?', (s.you ? 'Your other device' : 'The other device') + ' recorded its last ball ' + ago(s.seen) + '. Once you take over it can no longer score this match, and any balls it has not sent yet are not saved.', 'Take over', () => takeScoring(m.id), true);
+    },
     'retire-sheet': d => openSheet({ kind: 'retire', matchID: d.id }),
     retire: d => { const hurt = d.hurt === '1'; if (updateMatch(d.id, m => E.retire(m, d.player, hurt))) { closeSheet(); toast(name(d.player) + (hurt ? ' retired · can come back later' : ' retired out'), true, 'Undo', () => undoBall(d.id)); } },
     keeper: d => { if (updateMatch(d.id, m => E.changeKeeper(m, d.player))) renderSheet(); },
@@ -1359,7 +1712,7 @@
     'confirm-ok': () => { const run = ui.sheet && ui.sheet.run; closeSheet(); if (run) run(); },
     share: async d => {
       const m = match(d.id), url = m && shareURL(m); if (!url) return;
-      try { if (navigator.share) await navigator.share({ title: m.title + ' · BCC live score', url }); else { await navigator.clipboard.writeText(url); toast('Live score link copied.', true); } }
+      try { if (navigator.share) await navigator.share({ title: m.title + ' · ' + clubName() + ' live score', url }); else { await navigator.clipboard.writeText(url); toast('Live score link copied.', true); } }
       catch (e) { if (e.name !== 'AbortError') prompt('Copy this live score link:', url); }
     },
     rotate: d => confirmSheet('Revoke the public link?', 'A new link will work after sync. Anyone with the old link will lose access to future updates.', 'Revoke & replace link', () => updateMatch(d.id, m => { m.shareToken = E.uuid() + E.uuid(); }), true),
@@ -1370,7 +1723,7 @@
     'squad-last': d => { const f = ui.form, other = d.list === 'squadA' ? 'squadB' : 'squadA'; f[d.list] = lastSquad(d.team).filter(id => !f[other].includes(id)); render(); },
     'squad-clear': d => { ui.form[d.list] = []; render(); },
     'pin-regular': d => { const p = player(d.id); if (!p) return; const to = !isRegular(p); if (commit(state => { const x = state.players.find(q => q.id === d.id); if (x) setCategory(x, to ? 'regular' : 'occasional'); })) toast(p.name + (to ? ' marked regular.' : ' moved to occasional.'), true); },
-    scrub: d => confirmSheet('Remove personal details?', 'The name becomes “Former BCC player” and the phone number is deleted. Score history stays anonymous.', 'Remove details', () => { if (commit(state => { const p = state.players.find(x => x.id === d.id); if (p) Object.assign(p, { name: 'Former BCC player', phone: '', specialty: 'Former player' }); })) { ui.form = {}; location.hash = '#/players'; } }, true),
+    scrub: d => confirmSheet('Remove personal details?', 'The name becomes “Former player” and the phone number is deleted. Score history stays anonymous.', 'Remove details', () => { if (commit(state => { const p = state.players.find(x => x.id === d.id); if (p) Object.assign(p, { name: 'Former player', phone: '', specialty: 'Former player' }); })) { ui.form = {}; location.hash = '#/players'; } }, true),
     'revoke-key': d => confirmSheet('Revoke this key?', 'Anyone using it loses access immediately.', 'Revoke key', () => ownerAction(() => call('revokeKey', { keyID: d.id }), 'Key revoked.'), true),
     'copy-key': async () => { try { await navigator.clipboard.writeText(ui.newKey); toast('Key copied.', true); } catch (e) { prompt('Copy this key:', ui.newKey); } },
     'toggle-member': d => ownerAction(() => call('saveMember', { email: d.email, role: d.role, disabled: d.disabled !== '1' }), d.disabled === '1' ? 'Member enabled.' : 'Member disabled and signed out.'),
@@ -1452,6 +1805,28 @@
     if (form.id === 'match-form' || form.id === 'match-form-2') createMatch();
     if (form.id === 'player-form') savePlayer(r.id);
     if (form.id === 'team-form') saveTeam(r.id);
+    if (form.id === 'club-create') {
+      const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
+      try { const r = await call('createClub', { club: undefined, name: (ui.form.clubName || '').trim(), shortName: (ui.form.clubShort || '').trim() }); ui.form = {}; ui.clubs = null; await openClub(r.club); toast(r.club.name + ' is ready. Add your players next.', true); }
+      catch (err) { toast(err.message); btn.disabled = false; }
+    }
+    if (form.id === 'club-for') {
+      try {
+        const r = await call('createClub', { club: undefined, name: (ui.form.forName || '').trim(), shortName: (ui.form.forShort || '').trim(), ownerEmail: (ui.form.forEmail || '').trim() });
+        ui.form = {}; ui.clubs = null; ui.allClubs = null; render(); toast(r.club.name + ' is set up. ' + r.ownerEmail + ' owns it from their next Google sign-in.', true);
+      } catch (err) { toast(err.message); }
+    }
+    if (form.id === 'owner-set') {
+      const only = e.submitter && e.submitter.dataset.only === '1', email = (ui.form.ownerEmail || '').trim();
+      try { await call('setClubOwner', { club: form.dataset.id, email, only }); ui.ownerFor = null; ui.form = {}; ui.clubs = null; ui.allClubs = null; render(); toast(email + (only ? ' is now the sole owner.' : ' is now an owner.'), true); }
+      catch (err) { toast(err.message); }
+    }
+    if (form.id === 'club-settings') {
+      try {
+        const r = await call('updateClub', { name: ui.form.clubName != null ? ui.form.clubName : S.club.name, shortName: ui.form.clubShort != null ? ui.form.clubShort : S.club.shortName });
+        S.club = Object.assign({}, S.club, r.club); ui.form = {}; ui.clubs = null; persist(); render(); toast('Club updated.', true);
+      } catch (err) { toast(err.message); }
+    }
     if (form.id === 'key-create') {
       const label = (ui.form.keyLabel || '').trim(), role = ui.form.keyRole || 'scorer';
       if (!label) return toast('Enter a label for the key.');
@@ -1473,7 +1848,10 @@
   }
 
   // ---------- Live-score notifications (Web Push) ----------
-  const PUSH_PREFS = 'bcc-push-prefs';
+  // One browser subscription serves every club; PUSH_CLUBS lists the clubs this browser turned notifications on for.
+  const PUSH_PREFS = 'bcc-push-prefs', PUSH_CLUBS = 'bcc-push-clubs';
+  const pushClubs = () => { try { return JSON.parse(localStorage.getItem(PUSH_CLUBS) || 'null'); } catch (e) { return null; } };
+  const setPushClubs = list => localStorage.setItem(PUSH_CLUBS, JSON.stringify(list));
   const PUSH_KINDS = [['overs', 'Score after every over', 'Both batters and the bowler’s figures'], ['wickets', 'Wickets', 'How out, who’s at the crease, bowler figures'], ['milestones', 'Milestones', '50s, 100s, 3 and 5 wicket hauls'], ['results', 'Start, innings break & result', 'Target to chase, result and player of the match']];
   ui.push = { state: 'checking', subscribed: false, busy: false, prefs: (() => { try { return Object.assign({ overs: true, wickets: true, milestones: true, results: true }, JSON.parse(localStorage.getItem(PUSH_PREFS) || '{}')); } catch (e) { return { overs: true, wickets: true, milestones: true, results: true }; } })() };
   const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -1490,7 +1868,10 @@
     if (ui.push.state !== 'ok') { ui.push.subscribed = false; return; }
     try {
       const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
-      ui.push.subscribed = Boolean(sub) && Notification.permission === 'granted';
+      // A browser that turned notifications on before clubs existed had them for the club it was signed in to.
+      let list = pushClubs();
+      if (list === null && sub && S.club) { list = [S.club.id]; setPushClubs(list); }
+      ui.push.subscribed = Boolean(sub) && Notification.permission === 'granted' && Boolean(S.club) && (list || []).includes(S.club.id);
       // Keep the server's copy current (the browser can rotate a subscription); quietly, once per app start.
       if (resync && ui.push.subscribed && key) call('pushSubscribe', { subscription: sub.toJSON(), prefs: ui.push.prefs }).catch(() => {});
     } catch (e) { ui.push.subscribed = false; }
@@ -1511,16 +1892,19 @@
         catch (e) { throw new Error(/brave/i.test(navigator.userAgent) || navigator.brave ? 'Brave blocked it. In Brave settings → Privacy and security, turn on “Use Google services for push messaging”, then try again.' : 'This browser could not turn on notifications (' + e.message + ').'); }
       }
       const r = await call('pushSubscribe', { subscription: sub.toJSON(), prefs: ui.push.prefs, test: true });
-      ui.push.subscribed = true;
+      ui.push.subscribed = true; setPushClubs(Array.from(new Set((pushClubs() || []).concat(S.club.id))));
       toast(r.test === 'ok' ? 'Notifications on. A test notification is on its way.' : 'Notifications on.', true);
     } catch (e) { toast(e.message); }
     ui.push.busy = false; render();
   }
-  async function pushOff(quiet) {
+  // Off for the open club; the browser subscription itself goes when no club is left (or on sign-out, all).
+  async function pushOff(quiet, all) {
+    const rest = all ? [] : (pushClubs() || []).filter(id => !S.club || id !== S.club.id);
     try {
       const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
-      if (sub) { const endpoint = sub.endpoint; await sub.unsubscribe(); if (key) await call('pushUnsubscribe', { endpoint }).catch(() => {}); }
+      if (sub) { if (key && S.club) await call('pushUnsubscribe', { endpoint: sub.endpoint }).catch(() => {}); if (!rest.length) await sub.unsubscribe(); }
     } catch (e) { /* nothing to turn off */ }
+    setPushClubs(rest);
     ui.push.subscribed = false; if (!quiet) { toast('Notifications off on this device.', true); render(); }
   }
   async function pushPref(kind) {
@@ -1530,7 +1914,7 @@
     catch (e) { toast(e.message); }
   }
   function pushHelp(state) {
-    return { 'ios-install': 'On iPhone, notifications work from the Home Screen app: open this page in Safari → Share → Add to Home Screen, then open BCC from your Home Screen and turn them on there.',
+    return { 'ios-install': 'On iPhone, notifications work from the Home Screen app: open this page in Safari → Share → Add to Home Screen, then open ' + APP_NAME + ' from your Home Screen and turn them on there.',
       blocked: 'Notifications are blocked for this site. Allow them in your browser’s site settings (the icon next to the address), then come back.',
       unsupported: 'This browser can’t receive notifications. Try Chrome, Safari (from the Home Screen on iPhone) or Firefox.' }[state] || '';
   }
@@ -1542,7 +1926,7 @@
     else body = (p.subscribed ? '<div class="row between"><b class="pos">On for this device</b><button class="btn plain small" data-act="push-off">Turn off</button></div>' : '<button class="btn full" data-act="push-on"' + (p.busy ? ' disabled' : '') + '>🔔 Turn on live notifications</button>') +
       '<div class="list">' + PUSH_KINDS.map(([k, t, d]) => '<label class="item check"><input type="checkbox" data-act="push-pref" data-id="' + k + '"' + (p.prefs[k] ? ' checked' : '') + '><div class="grow"><strong>' + t + '</strong><span class="tiny">' + d + '</span></div></label>').join('') + '</div>' +
       (p.subscribed ? '<button class="btn soft small" data-act="push-test">Send a test notification</button>' : '');
-    return '<div class="card"><div class="eyebrow">Notifications</div><div class="tiny">Live scores for every match, with the batters’ runs and the bowler’s figures, sent to this phone as they happen.</div>' + body + '</div>';
+    return '<div class="card"><div class="eyebrow">Notifications</div><div class="tiny">Live scores for every ' + esc(clubName()) + ' match, with the batters’ runs and the bowler’s figures, sent to this phone as they happen.</div>' + body + '</div>';
   }
   // On a live match: a one-tap way in, until this device has notifications on.
   function pushPrompt(m) {
@@ -1559,7 +1943,11 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
   window.addEventListener('online', () => { ui.issue = null; sync(); });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/app/sw.js', { scope: '/app/' }).catch(() => { /* offline install is optional */ });
-  render();
-  if (key) sync();
-  pushCheck(true).then(() => { if (['club', 'm'].includes(route().name)) render(); });
+  loadStored().then(() => {
+    render();
+    if (key) sync();
+    // A link to a club (?club=): open it if it is yours, or tidy the address if it is already open.
+    if (key && linkClub()) { if (S.club && (S.club.slug === linkClub() || S.club.id === linkClub())) history.replaceState(null, '', location.pathname + location.hash); else loadClubs(); }
+    pushCheck(true).then(() => { if (['club', 'm'].includes(route().name)) render(); });
+  });
 })();
