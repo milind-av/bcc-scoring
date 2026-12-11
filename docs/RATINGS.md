@@ -1,4 +1,29 @@
-# BCC Impact and ratings — version 3
+# BCC Impact and ratings — version 4
+
+## What changed in version 4 (December 2026)
+
+Version 4 came from decoding established MVP systems (CricHeroes MVP 1.0, the IPL MVP points, ESPNcricinfo Smart Stats, the PCA MVP and published T20 research), then checking against 585 IPL matches (2018–2026, Cricsheet data) and the club owner's verdicts on four club matches.
+
+- **Impact is measured against a replacement player, not the average one.** A batter earns 0.3 extra for every run scored: runs on the board count, not balls survived, so a quick 25 off 16 beats a slow 30 off 35. A bowler earns the same for every ball bowled. So an ordinary innings or spell counts as a positive contribution. The batting, bowling and fielding skill ratings still use impact against the average (`…VsAverage`), so they don't drift upwards.
+- **Runs are worth more in a low-scoring match.** Run terms are scaled by √(0.95 ÷ this match's scoring rate). Wicket value follows this match's runs per wicket, blended with the format's typical figure (17, 22 or 33 by format): `wicketValue = 0.36 × (match runs + 4 × format runs per wicket) ÷ (match wickets + 4)`.
+- **A new batter's wicket costs less than a set batter's.** It costs 30% of a wicket first ball, rising to a full wicket by 12 balls faced, and survival credit uses the same scale.
+- **Wickets count for more for the bowler.** A wicket earns the bowler twice what it costs the batter. Each side is still measured against its own expectation, so neither gains overall.
+- **The occasion counts.** A wicket keeps 35% of its value however late it falls. A bowler earns +10 for each wicket after his second, and a batter +9 for a fifty (twice that for a hundred). These go into impact and awards only, not into the skill ratings.
+- **Each match stands alone.** Impact no longer depends on anyone's rating from earlier games: there is no opposition difficulty factor, and a captain's win or loss counts the same against any side. The skill ratings still account for the opposition.
+- **Career is rebuilt** (see "Career rating and recent form" below). It is one number made from each innings and spell judged in its own match, weighted by the player's role, and captaincy is left out.
+
+**Result on the 585 IPL matches:**
+
+| Model | Man of the Match agrees with the official Player of the Match | Official pick in our top 3 |
+| --- | --- | --- |
+| Version 3 | 57% | 81% |
+| CricHeroes MVP 1.0 | 68% | 86% |
+| IPL MVP points | 62% | 83% |
+| **Version 4** | **71%** | **91%** |
+
+- **No overtraining:** each season was also tested with settings tuned on the other eight, and that still gave 71%.
+- **Ceiling:** a statistical model trained directly on the awards reaches about 75%, so the rest is judgement on the day.
+- **What made it worse:** a bonus per six, and a fifty bonus scaled by share of the team total.
 
 This is an explainable small-club model inspired by Elo’s expected-versus-actual update, not an official CricHeroes, ICC or chess Elo rating. The [FIDE rating regulations](https://handbook.fide.com/chapter/B022024) informed the expected-score/update concept. The cricket impact weights below are BCC design choices; they need calibration against real club matches before treating fine differences as significant.
 
@@ -14,12 +39,12 @@ Baselines come from the match's own conditions. A club-cricket format par of 1.1
 blend(sum, n, prior) = (sum + 24 * prior) / (n + 24)
 par         = blend(bat runs, faced balls, formatPar)              # this match's own strike rate: the pitch sets par
 resource    = (0.35 + 0.65 * ballsRemaining / totalBalls) * (1 - min(0.3, wicketsDown * 0.03))
-v           = wicketValue * resource                               # wicketValue: 6, 8 or 12 by format
-outCost     = v * max(0.3, 1 - runsAlreadyMade / 30)
+v           = wicketValue * resource                               # wicketValue: from this match's runs per wicket (version 4)
+outCost     = v * (0.3 + 0.7 * min(1, ballsFaced / 12))             # a new batter's wicket costs less (version 4)
 survival    = (sum of outCost over every dismissal in this match) / faced balls in this match
 ```
 
-A faced ball contributes bat runs minus `par`, plus `survival`: the average cost of getting out per ball in this match, earned for every ball faced. A dismissal costs `outCost`, so getting out late in the innings, or after making runs, costs less than an early duck (out for 30+ costs 30% of the wicket). A non-striker who is run out bears that cost, not the striker. Retired hurt has no penalty; retired out is costed like a dismissal. Wides consume no batter exposure.
+A faced ball contributes bat runs minus `par`, plus `survival`: the average cost of getting out per ball in this match, earned for every ball faced. A dismissal costs `outCost`: getting out late in the innings costs less, and a new batter's wicket costs less than a set batter's. A non-striker who is run out bears that cost, not the striker. Retired hurt has no penalty; retired out is costed like a dismissal. Wides consume no batter exposure.
 
 Par has no cap: the pitch sets the standard. On a pitch where both sides make 160 in 20 overs, par is a strike rate of about 125, so 20 off 21 is a below-par innings there, while the same score on a 100-a-side pitch is a good one. Batting and bowling are judged by the same match, so neither skill gains just from the pitch.
 
@@ -31,7 +56,7 @@ A wicket is worth the same `v` the batter loses. A dropped catch still pays the 
 
 **Wickets are paid against expectation.** Every legal ball costs the bowler `wicketCharge = (sum of bowler wicket credit in this match) / legal balls in this match`. A wicket still pays its full share, so a bowler with ordinary luck nets about zero and a bowler who takes more wickets than expected gains. Before December 2026 wickets came with no charge, so bowling impact inflated for anyone who bowled: across the first nine club matches bowling netted +93 per match, against +22 for batting.
 
-Per-delivery batting difficulty is `0.75 + 0.5 * opposingBowlingRating / 100`; bowling difficulty uses the opposing batter’s rating. Each side’s contribution is multiplied by its difficulty factor.
+Until version 4, each ball's impact was multiplied by an opposition difficulty factor (`0.75 + 0.5 * opposing rating / 100`). Version 4 drops it so each match stands alone; opposition strength now enters only the skill ratings (below).
 
 ## Pre-match chance and the win % chart (December 2026)
 
@@ -51,7 +76,7 @@ Every ball's batting, bowling, fielding and captaincy impact is multiplied by a 
 
 - Remaining runs are treated as roughly normal. The mean is this match's scoring rate (runs per legal ball, extras included) times the balls left, scaled down when few wickets are left. The spread is 1.9 × √(balls left) + 1, wide because club cricket swings a lot.
 - In the first innings the batting side plays against an average total for these conditions. In a chase it plays against the actual target.
-- Leverage is the change in win probability per run at that state, divided by the same figure at the start of the match. It is capped between 0.1 and 3.
+- Leverage is the change in win probability per run at that state, divided by the same figure at the start of the match. It is capped between 0.5 and 2.
 
 A tight finish can count up to 2×. Once a result is settled (for example a chase needing 4 off 30 with 6 wickets left), each ball counts 0.5×: less, but a good spell or innings in a decided game is still a good one. (Until December 2026 the range was 0.1×–3×. On the first nine matches that made 34 off 25 in a tight chase worth nearly three times 48 off 39 in the first innings, and gave Bowler of the Match in a 104-run win to a single wicket-maiden over ahead of 3 for 6 taken after the game was decided.) Impact remains a contribution score, not a calibrated win-probability model. It does not claim to measure unrecorded pitch conditions, shot quality or actual field coordinates.
 
@@ -83,7 +108,7 @@ Apply game-situation leverage. These credits make up a player's fielding impact,
 
 Runs saved/cost are estimates and never change the scoreboard. Do not add runs cost that were not actually conceded. A brilliant label is a scorer judgement, not an automatic fact. Unrecorded fielding means unknown; the model cannot penalize an event no one entered.
 
-Every catch, held or dropped, automatically credits the fielding side's captain with 10% of the wicket value `v`, for having a fielder there. When the scorer also marks "Field placement worked" on a catch, that doubles to 20% of `v`. On a run out, which earns the captain nothing automatically, the mark gives 30% of the fielding value, clamped to -2…+2. (Until December 2026 a marked ordinary catch earned 9% of `v`, less than the automatic 10%, so the mark had no effect.) The side-average ball that bowling changes are judged against leaves out the bonus for a dropped chance, so a drop never costs the captain. Bowling changes are worked out from the ball-by-ball record, so every match gets them, imported ones included: from the 3rd over on, a bowler who did not bowl the over before last starts a new spell. For the first two overs of that spell, the captain gets 20% of how much better (or worse) each ball went than the side's average ball in that innings (wickets, dots and runs all count), clamped to -1.2…+1.8 per ball. A captain only has the bowlers he has: with a weak attack the side's average is low too, so he is judged on how he used his bowlers, not on how good they are. A change that does better than the rest of the attack credits the captain; one that does worse costs them. Captaincy needs a captain recorded for the match. Negative outcomes produce negative credit. Every captain credit is weighed by the opponent like bowling: multiplied by `0.75 + 0.5 * strikerBattingRating / 100`, so the same decision counts more against a strong batter. The result counts for captains too, weighed by the opponent: `chance` is the Elo expectation from both XIs' average career ratings before the match. A win earns `5 × (1 − chance)` (about +2.5 against an even side, more as the underdog); a loss costs only `2 × chance` (about −1 against an even side, next to nothing as the underdog); a tie counts nothing. Captaincy uses game-situation leverage capped at 1.5× instead of 3×, so a close loss doesn't turn one costly over into a heavy penalty for a captain who kept the game tight. Captaincy counts towards MVP, and (December 2026) it has its own **captaincy rating** and real weight in the career rating. The captaincy rating starts at 50 and moves only in matches the player captained, judged against the opponent with the same Elo-style update: half the opposing captain's captaincy rating, half his side's strength (the average career rating of their XI) (scale 8, exposure 24). In the career rating, captaining a match counts as 24 balls of evidence, the same as bowling a full 4-over spell (before, it counted at most 6). A captain who neither bats nor bowls still sees their career rating move with how the captaincy went. Captaincy does not change the batting, bowling or fielding ratings. It also does not prove causal attribution: the scorer must record the decision evidence.
+Every catch, held or dropped, automatically credits the fielding side's captain with 10% of the wicket value `v`, for having a fielder there. When the scorer also marks "Field placement worked" on a catch, that doubles to 20% of `v`. On a run out, which earns the captain nothing automatically, the mark gives 30% of the fielding value, clamped to -2…+2. (Until December 2026 a marked ordinary catch earned 9% of `v`, less than the automatic 10%, so the mark had no effect.) The side-average ball that bowling changes are judged against leaves out the bonus for a dropped chance, so a drop never costs the captain. Bowling changes are worked out from the ball-by-ball record, so every match gets them, imported ones included: from the 3rd over on, a bowler who did not bowl the over before last starts a new spell. For the first two overs of that spell, the captain gets 20% of how much better (or worse) each ball went than the side's average ball in that innings (wickets, dots and runs all count), clamped to -1.2…+1.8 per ball. A captain only has the bowlers he has: with a weak attack the side's average is low too, so he is judged on how he used his bowlers, not on how good they are. A change that does better than the rest of the attack credits the captain; one that does worse costs them. Captaincy needs a captain recorded for the match. Negative outcomes produce negative credit. The result counts for captains too: a win earns +2.5, a loss costs −1, and a tie counts nothing. (Until version 4 captain credit was weighed by the opponent's ratings; now each match stands alone.) Captaincy uses game-situation leverage capped at 1.5× instead of 3×, so a close loss doesn't turn one costly over into a heavy penalty for a captain who kept the game tight. Captaincy counts towards MVP, and it has its own **captaincy rating**. Since version 4 it is not part of the career rating. The captaincy rating starts at 50 and moves only in matches the player captained, judged against the opponent with the same Elo-style update: half the opposing captain's captaincy rating, half his side's strength (the average career rating of their XI) (scale 8, exposure 24). Captaincy does not change the batting, bowling or fielding ratings. It also does not prove causal attribution: the scorer must record the decision evidence.
 
 MVP is the sum of batting + bowling + fielding + captaincy impact. It is possible for the best player to be on the losing side and for all contributions to be modest. Zero evidence is not strong performance. The one-line explanation is deterministic from recorded facts, not invented prose or a paid AI API.
 
@@ -102,7 +127,7 @@ newRating = clamp(own + 14 * confidence * (actual - expected), 0, 100)
 
 ## Verification and tuning
 
-Version 3 is implemented in backend/Analytics.gs (used by the web app and the Worker). The unmaintained iPhone app still has version 1. Tests cover positive fielding saves, dropped-catch deductions, captaincy separation, completed-only updates, unchanged unused skills, bounded ratings, stable replay, and that an ordinary bowler and an ordinary catch net to about zero.
+Version 4 is implemented in backend/Analytics.gs (used by the web app and the Worker). The unmaintained iPhone app still has version 1. Tests cover positive fielding saves, dropped-catch deductions, captaincy separation, completed-only updates, unchanged unused skills, bounded ratings, stable replay, and that an ordinary bowler and an ordinary catch net to about zero.
 
 Version 3 was calibrated on the club's first nine matches (27 Sep – 29 Nov 2026), compared with version 2:
 
@@ -118,21 +143,65 @@ Before changing weights, save representative matches, compare the proposed MVP r
 
 ## Career rating and recent form
 
-Career and recent form also begin at 50. Each completed match's total impact (including captaincy) is already adjusted for the opposition and conditions, so career is its average over every match the player has played, each match counting equally, shrunk toward 50 by three imaginary average matches:
+Career is one number for how good a player is. Version 4 rebuilt it so that every match is judged on its own terms and every player in their role.
+
+**1. Each innings and spell gets a standout score in its own match.**
+- An innings is compared with the batting impact of everyone in that match, and a spell with everyone's bowling impact. Someone who didn't bat or bowl counts as 0 in that comparison.
+- The result is in units of that match's spread, so a standout spell counts the same as a standout innings, in a 100-a-side game or a 200-a-side one.
+- Overs are never pooled across matches. One expensive spell is one data point.
+- A below-average innings or spell is shrunk by how short it was: `balls ÷ (balls + 24)`. A bad over counts a fifth, a full 4-over spell about half.
+- A player gets nothing, good or bad, for a discipline they didn't do in that match.
+- Fielding is measured against the spread of everyone's whole-match impact. Fielding impacts are small and bunched, so against their own spread one catch would count like a standout innings.
+
+**2. Everyone is an all-rounder, to the degree their record shows.**
 
 ```
-career = clamp(50 + 1.5 * (sum of match impacts) / (matches played + 3), 0, 100)
+battingUnits  += ballsFaced  / (average balls faced by those who batted in that match)
+bowlingUnits  += ballsBowled / (average balls bowled by those who bowled in that match)
+bowlingShare   = (bowlingUnits + 1) / (battingUnits + bowlingUnits + 2)     # starts at 50/50
+bowlingWeight  = clamp((bowlingShare - 0.1) / 0.4, 0, 1)
+battingWeight  = clamp((0.9 - bowlingShare) / 0.4, 0, 1)
 ```
 
-On the first nine matches this spreads careers about 44–68 and moves a career about 2.3 points a match on average. Moves shrink as a player's record grows, so one big or poor game can't dominate, and a player with one or two great matches stays below an established player with a strong average. The Players page's "Average impact" sort shows the unshrunk average.
+- The share is updated every match, so it follows a player whose role changes.
+- A player's main discipline counts in full. The other counts in proportion: nothing at a 10% share, in full at 50%.
+- A genuine all-rounder gets full credit for both. A specialist batter or bowler loses nothing for the discipline they don't do.
+- Profiles show the role: Batter (under 10%), Batting all-rounder, All-rounder (45–55%), Bowling all-rounder, or Bowler (over 90%).
 
-Until December 2026 career was an Elo-style rating (K × confidence × (performance − expected)). That leaned on the last few matches: one big game could move a player about 7 points.
+**3. Career adds it up.**
 
-Recent form is the separate, recency-weighted measure. Evidence is 1.8 × balls faced + deliveries bowled + six times recorded fielding chances + 24 for captaining the match. With no evidence, form is unchanged.
+```
+careerBatting  = 20 * battingWeight * (sum of batting standouts)  / (matches + 9)
+careerBowling  = 20 * bowlingWeight * (sum of bowling standouts)  / (matches + 9)
+careerFielding = 20 *                 (sum of fielding standouts) / (matches + 9)
+career         = clamp(50 + careerBatting + careerBowling + careerFielding, 0, 100)
+```
+
+- Every match counts equally.
+- Nine imaginary average matches shrink a short record toward 50, so one big game can't top the table.
+- The profile shows the parts, which add up: "Career = 50 +5.7 batting +14.4 bowling +0.6 fielding".
+- Captaincy is left out; it has its own rating.
+- 50 is where a new player starts. Because nobody loses points for a discipline they don't do, the club's average sits a little above 50 (about 53).
+
+**How it was checked.** On 585 IPL matches, careers built from the first 55% of each season predict players' later impact per match much better than the version 3 career, in all nine seasons:
+
+| Predicting the rest of the season | Version 3 career | Version 4 career |
+| --- | --- | --- |
+| Impact per match (Spearman) | 0.12 | 0.27 |
+| Top-3 finishes (Spearman) | 0.07 | 0.19 |
+
+- Docking players for a discipline they don't do predicts slightly better still (0.30). It was rejected because it says a specialist batter is a worse player for not bowling.
+- On the club's first ten matches, the spread is unchanged (SD about 6.5 for players with 5+ matches).
+- The average move per match fell from 2.2 to 1.2 points.
+- Pre-match chances moved by 3 points at most, and every completed match kept the same favourite.
+
+**Recent form** is a separate, recency-weighted measure. Evidence is 1.8 × balls faced + deliveries bowled + six times recorded fielding chances + 24 for captaining the match. With no evidence, form is unchanged.
 
 ```
 confidence = evidence / (evidence + 24)
-performance = 1 / (1 + exp(-totalMVPImpact / 12))
+performance = 1 / (1 + exp(-0.8 * matchStandout))     # batting + bowling + fielding standouts in the match
 alpha = 0.30 * confidence
 form = previousForm * (1 - alpha) + performance * 100 * alpha
-``` MVP awards count completed-match leaders with positive recorded impact. Profiles display career progression and retain per-match before/after values through deterministic history replay. All players in a match use the same pre-match ratings; update order cannot affect the opposition baseline. Version 1.1 adds career/form calculations to the same cricket-impact model.
+```
+
+MVP awards count completed-match leaders with positive recorded impact. Profiles display career progression and keep per-match before/after values through deterministic history replay. All players in a match use the same pre-match ratings, so update order cannot affect the result.
