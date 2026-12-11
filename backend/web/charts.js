@@ -116,13 +116,23 @@ const BCCCharts = (() => {
     const lastC = curve[curve.length - 1]; perOver[Math.ceil(lastC.x)] = lastC;
     const data = { kind: 'win', N, done: m.status === 'completed', first: short(first), chaser: chaserShort, overs: perOver.map(c => c ? { p: c.p, inn: c.innings, score: c.score } : null) };
     const now = lastC.p, lead = now >= 0.5 ? short(first) : chaserShort, pct = Math.round(Math.max(now, 1 - now) * 100);
-    const head = m.status === 'completed' ? '' : '<div><b>' + esc(lead) + ' ' + pct + '%</b> <span class="tiny">to win right now</span></div>';
+    const head = m.status === 'completed' ? beforeMatch(m, lastC.p === 1 ? first.battingTeamID : lastC.p === 0 ? chaserTeam : null) : '<div><b>' + esc(lead) + ' ' + pct + '%</b> <span class="tiny">to win right now</span></div>';
     const legend = '<span class="ckey"><i class="s0"></i>above the line: ' + esc(ctx.teamName(first.battingTeamID)) + ' ahead</span><span class="ckey"><i class="s1"></i>below: ' + esc(ctx.teamName(chaserTeam)) + ' ahead</span><span class="ckey"><i class="dot"></i>wicket</span>';
     return '<div class="card worm" style="' + cols.map((c, k) => '--c' + k + ':' + c.light + ';--d' + k + ':' + c.dark).join(';') + (cols.length < 2 ? ';--c1:#6c7270;--d1:#9a9fa2' : '') + '"><div class="eyebrow">Win % · both innings</div>' + head + '<div class="clegend">' + legend + '</div>' +
       '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Chance of each side winning after every ball" data-chart="' + esc(JSON.stringify(data)) + '" data-geo="' + [L, pw, 2 * N].join(',') + '">' + wash + g + '<polyline class="ink" points="' + line + '"/>' + dots +
       '<text class="axis strong" x="' + f1(X(N / 2)) + '" y="' + (H - 3) + '" text-anchor="middle">' + esc(short(first)) + ' batting · overs</text><text class="axis strong" x="' + f1(X(N * 1.5)) + '" y="' + (H - 3) + '" text-anchor="middle">' + esc(chaserShort) + ' chasing · overs</text>' +
       '<line class="cross" x1="0" x2="0" y1="' + T + '" y2="' + (T + ph) + '" visibility="hidden"/></svg>' +
       '<div class="readout tiny" aria-live="polite">Tap or hover for the win chances after any over.</div><div class="tiny">From the same model that sets impact leverage: this match’s scoring rate, balls and wickets left, and the target.</div></div>';
+  }
+  // A finished match: what the pre-match chance said, and whether the favourites won. Only where the caller can work the
+  // chance out (ctx.preMatch, the app); the public score page leaves it out.
+  function beforeMatch(m, winnerID) {
+    if (!ctx.preMatch) return '';
+    const a = Math.round(ctx.preMatch(m) * 100), b = 100 - a, s = id => esc((ctx.team(id) || {}).shortName || ctx.teamName(id));
+    const odds = a === 50 ? 'an even contest, 50–50' : s(m.teamAID) + ' ' + a + '% · ' + s(m.teamBID) + ' ' + b + '%';
+    const fav = a === 50 ? null : a > 50 ? m.teamAID : m.teamBID;
+    const verdict = !winnerID ? 'It ended in a tie.' : !fav ? '' : winnerID === fav ? 'The favourites won.' : s(winnerID) + ' won as the underdogs.';
+    return '<div class="tiny">Before the match: <b>' + odds + '</b>.' + (verdict ? ' ' + verdict : '') + '</div>';
   }
   // Manhattan: runs in each over as columns, both innings side by side, with a dot above for each wicket.
   function manhattanCard(m) {
