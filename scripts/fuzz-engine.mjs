@@ -169,7 +169,10 @@ function playMatch(k) {
     if (!a) report('season has no analysis for a completed match', '', tag('season'));
     else {
       a.impacts.forEach(x => ['total', 'batting', 'bowling', 'fielding', 'captaincy'].forEach(f => { if (!Number.isFinite(x[f])) report('impact not a number: ' + f, String(x[f]), tag('impacts')); }));
-      Object.values(season.ratings).forEach(x => ['batting', 'bowling', 'fielding', 'captaincy', 'career', 'form'].forEach(f => { if (!Number.isFinite(x[f]) || x[f] < 0 || x[f] > 100) report('rating out of range: ' + f, String(x[f]), tag('ratings')); }));
+      Object.values(season.ratings).forEach(x => ['batting', 'bowling', 'fielding', 'captaincy', 'career', 'form'].forEach(f => { if (!Number.isFinite(x[f]) || x[f] < 1 || x[f] > 99) report('rating out of range (1–99): ' + f, String(x[f]), tag('ratings')); }));
+      // Ratings are running totals: each moves the way the match went for that player.
+      const sgn = v => Math.abs(v) < 1e-12 ? 0 : Math.sign(v);
+      a.changes.forEach(c => [['career', 'careerTotal'], ['batting', 'battingCredit'], ['bowling', 'bowlingCredit'], ['captaincy', 'captaincyCredit']].forEach(([r, t]) => { if (sgn(c.after[r] - c.before[r]) !== sgn(c.after[t] - c.before[t])) report('RATINGS ' + r + ' moved against the match', c.id, tag('ratings')); }));
       const names = Object.fromEntries(players.map(p => [p.id, p.name]));
       a.impacts.forEach(x => { const t = S.explanation_(x, m, names, season.ratings); if (/NaN|undefined|Infinity/.test(JSON.stringify(t))) report('explanation contains NaN/undefined', JSON.stringify(t).slice(0, 200), tag('explanation')); });
       const curve = S.winCurve_(m, S.ratingsBefore_(season, m)); if (/NaN|null/.test(JSON.stringify(curve)) && JSON.stringify(curve).includes('NaN')) report('win curve has NaN', '', tag('winCurve'));
@@ -186,7 +189,10 @@ function playMatch(k) {
       const mom = get('mom'), bt = get('batter'), bw = get('bowler'), fi = get('fighter'), sk = get('striker');
       if (a.impacts.some(involved) && !mom && (!win || a.impacts.some(x => involved(x) && sideOf(x.id) === win))) report('AWARDS no Man of the Match', '', tag('awards'));
       if (mom && win && sideOf(mom.id) !== win) report('AWARDS Man of the Match from the losing side', '', tag('awards'));
-      if (mom && a.impacts.some(x => involved(x) && (!win || sideOf(x.id) === win) && x.total > I(mom.id).total + 1e-9)) report('AWARDS Man of the Match is not the top involved player of the winning side', '', tag('awards'));
+      // Man of the Match goes by match score (impact plus the counts award voters weigh), which must be finite.
+      const awardScore = x => x.matchScore === undefined ? x.total : x.matchScore;
+      if (a.impacts.some(x => !Number.isFinite(awardScore(x)))) report('AWARDS match score is not a number', '', tag('impacts'));
+      if (mom && a.impacts.some(x => involved(x) && (!win || sideOf(x.id) === win) && awardScore(x) > awardScore(I(mom.id)) + 1e-9)) report('AWARDS Man of the Match is not the top involved player of the winning side', '', tag('awards'));
       if (bt && (!faced(bt.id) || a.impacts.some(x => faced(x.id) && x.batting > I(bt.id).batting + 1e-9))) report('AWARDS Batter of the Match is not the best batting impact among those who batted', '', tag('awards'));
       if (bw && (!bowled(bw.id) || a.impacts.some(x => bowled(x.id) && x.bowling > I(bw.id).bowling + 1e-9))) report('AWARDS Bowler of the Match is not the best bowling impact among those who bowled', '', tag('awards'));
       if (fi && (!win || sideOf(fi.id) === win)) report('AWARDS Fighter is not from the losing side', '', tag('awards'));

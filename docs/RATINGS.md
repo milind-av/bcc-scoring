@@ -1,4 +1,14 @@
-# BCC Impact and ratings — version 4
+# BCC Impact and ratings — version 5
+
+## What changed in version 5 (December 2026)
+
+- **Every rating starts at 35 and builds up.** Career, batting, bowling, fielding, captaincy and form all start at 35. Ratings are whole numbers from 1 to 99. Regulars who play and perform week after week climb toward 99; nobody gets there from a few big games.
+- **A good match never lowers a rating.** Career is now a running total of match standouts, not an average. A match better than the field always raises it and a worse one always lowers it. (With the average, a good match below a player's own average lowered his career: it had already happened twice in the first ten matches.)
+- **Beating your own usual level counts extra.** Each innings and spell also earns a part for how it compares with the player's own average so far. A median batter's century earns more than the same century from the club's best batter. The match against the field still decides the direction.
+- **Batting, bowling, fielding and captaincy are built the same way.** They replace the old opposition-adjusted skill ratings, which started at 50 and are gone. On IPL data the new batting and bowling ratings rank players for the matches to come much better (Spearman 0.38 and 0.21, against 0.22 and 0.10).
+- **Man of the Match uses a match score.** This is impact plus small credits for what award voters weigh. Agreement with the official IPL Player of the Match rose from 71% to about 74% (see "Awards" below).
+- **The Players list** can be sorted by impact per match, career, best batters, best bowlers and best captains. Ranked lists leave invitees out unless Squad list → Everyone is chosen.
+- **Profiles show each rating's rank and percentile** among the club's regulars and occasionals who have done the same, for example "13th of 41 · 70th percentile". Invitees aren't counted.
 
 ## What changed in version 4 (December 2026)
 
@@ -25,11 +35,11 @@ Version 4 came from decoding established MVP systems (CricHeroes MVP 1.0, the IP
 - **Ceiling:** a statistical model trained directly on the awards reaches about 75%, so the rest is judgement on the day.
 - **What made it worse:** a bonus per six, and a fifty bonus scaled by share of the team total.
 
-This is an explainable small-club model inspired by Elo’s expected-versus-actual update, not an official CricHeroes, ICC or chess Elo rating. The [FIDE rating regulations](https://handbook.fide.com/chapter/B022024) informed the expected-score/update concept. The cricket impact weights below are BCC design choices; they need calibration against real club matches before treating fine differences as significant.
+This is an explainable small-club model, not an official CricHeroes or ICC rating. (Until version 5 the skill ratings used an Elo-style expected-versus-actual update; version 5 replaced them with running totals.) The cricket impact weights below are BCC design choices; they need calibration against real club matches before treating fine differences as significant.
 
 ## Initial values and replay
 
-Every player starts with batting, bowling and fielding ratings of 50 out of 100. Matches count only once completed. Recompute the season in ascending match date and ID, using pre-match ratings for opposition difficulty. Undoing/correcting a result recomputes affected history, rather than applying a second incremental update. An unused skill does not change. A match can influence confidence without proving long-term ability.
+Every player starts with every rating at 35 (career, batting, bowling, fielding, captaincy, form). Matches count only once completed. Recompute the season in ascending match date and ID. Undoing/correcting a result recomputes affected history, rather than applying a second incremental update. An unused skill does not change. A match can influence confidence without proving long-term ability.
 
 ## Batting and pitch context (version 3, December 2026)
 
@@ -60,13 +70,13 @@ Until version 4, each ball's impact was multiplied by an opposition difficulty f
 
 ## Pre-match chance and the win % chart (December 2026)
 
-Before a match, each side's chance of winning comes from its XI's average career rating:
+Before a match, each side's chance of winning comes from its XI's average strength. Strength is the same role-weighted total as career, but over matches + 9 on a fixed scale of 20, so it doesn't stretch as careers build up: `strength = 35 + 20 × careerTotal / (matches + 9)`.
 
 ```
 chanceA = 1 / (1 + 10 ** ((strengthB - strengthA) / 20))     # capped at 10–90%
 ```
 
-A whole XI's average sits much closer to 50 than individual careers do, so the scale is sharp: a 2-point gap in average career rating is about 56–44, 4 points about 61–39, 8 points about 72–28. The scale is tuned together with the career K below: if careers move further, it must widen. Across the first nine matches the favourite won 6 of 8 (the first match was even), and these chances predicted results better than calling every match 50–50.
+A whole XI's average sits much closer to the start than individual strengths do, so the scale is sharp: a 2-point gap in average strength is about 56–44, 4 points about 61–39, 8 points about 72–28. Only the gap matters, not where the scale starts. In version 5 every completed match's pre-match chance stayed within 3 points of version 4, with the same favourite. Across the first nine matches the favourite won 6 of 8 (the first match was even), and these chances predicted results better than calling every match 50–50.
 
 The match's win % chart starts from the pre-match chance. Team strength then fades as the match goes on: full weight at the first ball, half at the start of the chase, none at the end, so the score takes over. The captain's result credit uses the same pre-match chance.
 
@@ -108,26 +118,33 @@ Apply game-situation leverage. These credits make up a player's fielding impact,
 
 Runs saved/cost are estimates and never change the scoreboard. Do not add runs cost that were not actually conceded. A brilliant label is a scorer judgement, not an automatic fact. Unrecorded fielding means unknown; the model cannot penalize an event no one entered.
 
-Every catch, held or dropped, automatically credits the fielding side's captain with 10% of the wicket value `v`, for having a fielder there. When the scorer also marks "Field placement worked" on a catch, that doubles to 20% of `v`. On a run out, which earns the captain nothing automatically, the mark gives 30% of the fielding value, clamped to -2…+2. (Until December 2026 a marked ordinary catch earned 9% of `v`, less than the automatic 10%, so the mark had no effect.) The side-average ball that bowling changes are judged against leaves out the bonus for a dropped chance, so a drop never costs the captain. Bowling changes are worked out from the ball-by-ball record, so every match gets them, imported ones included: from the 3rd over on, a bowler who did not bowl the over before last starts a new spell. For the first two overs of that spell, the captain gets 20% of how much better (or worse) each ball went than the side's average ball in that innings (wickets, dots and runs all count), clamped to -1.2…+1.8 per ball. A captain only has the bowlers he has: with a weak attack the side's average is low too, so he is judged on how he used his bowlers, not on how good they are. A change that does better than the rest of the attack credits the captain; one that does worse costs them. Captaincy needs a captain recorded for the match. Negative outcomes produce negative credit. The result counts for captains too: a win earns +2.5, a loss costs −1, and a tie counts nothing. (Until version 4 captain credit was weighed by the opponent's ratings; now each match stands alone.) Captaincy uses game-situation leverage capped at 1.5× instead of 3×, so a close loss doesn't turn one costly over into a heavy penalty for a captain who kept the game tight. Captaincy counts towards MVP, and it has its own **captaincy rating**. Since version 4 it is not part of the career rating. The captaincy rating starts at 50 and moves only in matches the player captained, judged against the opponent with the same Elo-style update: half the opposing captain's captaincy rating, half his side's strength (the average career rating of their XI) (scale 8, exposure 24). Captaincy does not change the batting, bowling or fielding ratings. It also does not prove causal attribution: the scorer must record the decision evidence.
+Every catch, held or dropped, automatically credits the fielding side's captain with 10% of the wicket value `v`, for having a fielder there. When the scorer also marks "Field placement worked" on a catch, that doubles to 20% of `v`. On a run out, which earns the captain nothing automatically, the mark gives 30% of the fielding value, clamped to -2…+2. (Until December 2026 a marked ordinary catch earned 9% of `v`, less than the automatic 10%, so the mark had no effect.) The side-average ball that bowling changes are judged against leaves out the bonus for a dropped chance, so a drop never costs the captain. Bowling changes are worked out from the ball-by-ball record, so every match gets them, imported ones included: from the 3rd over on, a bowler who did not bowl the over before last starts a new spell. For the first two overs of that spell, the captain gets 20% of how much better (or worse) each ball went than the side's average ball in that innings (wickets, dots and runs all count), clamped to -1.2…+1.8 per ball. A captain only has the bowlers he has: with a weak attack the side's average is low too, so he is judged on how he used his bowlers, not on how good they are. A change that does better than the rest of the attack credits the captain; one that does worse costs them. Captaincy needs a captain recorded for the match. Negative outcomes produce negative credit. The result counts for captains too: a win earns +2.5, a loss costs −1, and a tie counts nothing. (Until version 4 captain credit was weighed by the opponent's ratings; now each match stands alone.) Captaincy uses game-situation leverage capped at 1.5× instead of 3×, so a close loss doesn't turn one costly over into a heavy penalty for a captain who kept the game tight. Captaincy counts towards MVP, and it has its own **captaincy rating** (see "Ratings" below). Since version 4 it is not part of the career rating. The captaincy rating starts at 35 and moves only in matches the player captained. The captain's impact already weighs the result against the pre-match chance, so beating a stronger side earns more. Captaincy does not change the batting, bowling or fielding ratings. It also does not prove causal attribution: the scorer must record the decision evidence.
 
 MVP is the sum of batting + bowling + fielding + captaincy impact. It is possible for the best player to be on the losing side and for all contributions to be modest. Zero evidence is not strong performance. The one-line explanation is deterministic from recorded facts, not invented prose or a paid AI API.
 
-## Elo-inspired rating movement
+## Awards: the match score
 
-For each active skill, use average opposition rating weighted by that player’s recorded exposure:
+Man of the Match and Fighter of the Match go by a **match score**: total impact plus small credits for what award voters weigh, fitted to the official Player of the Match in 585 IPL matches:
 
-```
-expected = 1 / (1 + 10 ** ((opponent - own) / 40))
-actual = 1 / (1 + exp(-skillImpact / scale))
-confidence = exposure / (exposure + 18)
-newRating = clamp(own + 14 * confidence * (actual - expected), 0, 100)
-```
+| Credit | Per |
+| --- | --- |
+| +9.5 | 10 runs |
+| +3.24 | six |
+| +5.14 | fifty |
+| +14.74 | wicket |
+| +6.77 | economy (runs saved against the match rate, per 10 overs bowled) |
+| +6.23 | stumping |
+| −4.91 | death-overs wicket (last quarter of the innings) |
+| +2.94 | top-order wicket (batters 1–4) |
+| −7.21 | share of the team's runs (×10) |
 
-`scale` is 8 for batting/bowling and 7 for fielding. Batting exposure is 1.8 × balls faced (a batter faces far fewer balls than a bowler delivers in a club game, so without this weighting batting ratings moved at two-thirds the speed of bowling ratings); bowling exposure includes illegal deliveries because they are evidence; fielding exposure is six times the number of recorded chances. This is intentionally not zero-sum: batting, bowling and fielding opportunities differ, as do wicket and captaincy attribution. However, each skill's impact is measured against what was expected in that match (par runs, expected wickets, expected dots, expected catches), so no skill inflates just from being used.
+- Tested season by season with weights fitted on the other eight, Man of the Match agreed with the official pick 73.7–74.4% of the time, against 71.1% on impact alone. A statistical model trained directly on the awards reaches about 75%.
+- 35 more features were screened (boundaries, dots, catches, chase, margins and others). None added more than half a point, which is noise, so none were kept.
+- Batter, Bowler of the Match and the ratings still use impact alone.
 
 ## Verification and tuning
 
-Version 4 is implemented in backend/Analytics.gs (used by the web app and the Worker). The unmaintained iPhone app still has version 1. Tests cover positive fielding saves, dropped-catch deductions, captaincy separation, completed-only updates, unchanged unused skills, bounded ratings, stable replay, and that an ordinary bowler and an ordinary catch net to about zero.
+Version 5 is implemented in backend/Analytics.gs (used by the web app and the Worker). The unmaintained iPhone app still has version 1. Tests cover positive fielding saves, dropped-catch deductions, captaincy separation, completed-only updates, unchanged unused skills, bounded ratings, stable replay, that an ordinary bowler and an ordinary catch net to about zero, and that no rating moves against the match. The engine fuzzer checks the same on random matches.
 
 Version 3 was calibrated on the club's first nine matches (27 Sep – 29 Nov 2026), compared with version 2:
 
@@ -141,19 +158,39 @@ Version 3 was calibrated on the club's first nine matches (27 Sep – 29 Nov 202
 
 Before changing weights, save representative matches, compare the proposed MVP ranking with knowledgeable scorer assessments, and inspect which component caused disagreement. Record a new model version when formulas change. Each version recalculates history using the current formula; historical model-version snapshots are not retained.
 
-## Career rating and recent form
+## Ratings: career, batting, bowling, fielding, captaincy and form
 
-Career is one number for how good a player is. Version 4 rebuilt it so that every match is judged on its own terms and every player in their role.
+Every rating starts at 35 and builds up over many matches. Each one is a running total of match standouts, turned into a whole number from 1 to 99:
+
+```
+rating = 35 + 64 × tanh(total / scale)        when total ≥ 0   (toward 99)
+rating = 35 + 34 × tanh(2 × total / scale)    when total < 0   (toward 1)
+```
+
+Because it is a running total, a rating moves the way the match went: a match better than the field always raises it, and a worse one always lowers it.
 
 **1. Each innings and spell gets a standout score in its own match.**
 - An innings is compared with the batting impact of everyone in that match, and a spell with everyone's bowling impact. Someone who didn't bat or bowl counts as 0 in that comparison.
 - The result is in units of that match's spread, so a standout spell counts the same as a standout innings, in a 100-a-side game or a 200-a-side one.
 - Overs are never pooled across matches. One expensive spell is one data point.
 - A below-average innings or spell is shrunk by how short it was: `balls ÷ (balls + 24)`. A bad over counts a fifth, a full 4-over spell about half.
+- A good one is soft-capped at 2: `2 × tanh(z / 2)`. A blinder counts about as much as two very good games, so the top is reached by stacking good matches.
 - A player gets nothing, good or bad, for a discipline they didn't do in that match.
 - Fielding is measured against the spread of everyone's whole-match impact. Fielding impacts are small and bunched, so against their own spread one catch would count like a standout innings.
+- A captain's standout is his captaincy impact in units of the same whole-match spread, soft-capped the same way.
 
-**2. Everyone is an all-rounder, to the degree their record shows.**
+**2. Each innings and spell also counts against the player's own average.**
+
+```
+credit = standout + 0.5 × |standout| × tanh(standout − own average standout)
+own average = (sum of the player's standouts in that discipline) / (innings or spells so far + 3)
+```
+
+- Beating your own usual level earns extra; falling short of it earns less.
+- A credit is always between half and one and a half times the standout, with the same sign. So the match against the field always decides the direction.
+- On IPL data, a weight of 0.5 predicted later impact best (Spearman 0.296 against 0.285 without it; 0.25 and 0.75 both did a little worse).
+
+**3. Everyone is an all-rounder, to the degree their record shows.**
 
 ```
 battingUnits  += ballsFaced  / (average balls faced by those who batted in that match)
@@ -168,40 +205,41 @@ battingWeight  = clamp((0.9 - bowlingShare) / 0.4, 0, 1)
 - A genuine all-rounder gets full credit for both. A specialist batter or bowler loses nothing for the discipline they don't do.
 - Profiles show the role: Batter (under 10%), Batting all-rounder, All-rounder (45–55%), Bowling all-rounder, or Bowler (over 90%).
 
-**3. Career adds it up.**
+**4. The totals.**
 
-```
-careerBatting  = 20 * battingWeight * (sum of batting standouts)  / (matches + 9)
-careerBowling  = 20 * bowlingWeight * (sum of bowling standouts)  / (matches + 9)
-careerFielding = 20 *                 (sum of fielding standouts) / (matches + 9)
-career         = clamp(50 + careerBatting + careerBowling + careerFielding, 0, 100)
-```
-
-- Every match counts equally.
-- Nine imaginary average matches shrink a short record toward 50, so one big game can't top the table.
-- The profile shows the parts, which add up: "Career = 50 +5.7 batting +14.4 bowling +0.6 fielding".
-- Captaincy is left out; it has its own rating.
-- 50 is where a new player starts. Because nobody loses points for a discipline they don't do, the club's average sits a little above 50 (about 53).
-
-**How it was checked.** On 585 IPL matches, careers built from the first 55% of each season predict players' later impact per match much better than the version 3 career, in all nine seasons:
-
-| Predicting the rest of the season | Version 3 career | Version 4 career |
+| Rating | Total | Scale |
 | --- | --- | --- |
-| Impact per match (Spearman) | 0.12 | 0.27 |
-| Top-3 finishes (Spearman) | 0.07 | 0.19 |
+| Career | Σ (battingWeight × batting credit + bowlingWeight × bowling credit + fielding standout) | 25 |
+| Batting | Σ batting credits | 12 |
+| Bowling | Σ bowling credits | 12 |
+| Fielding | Σ fielding standouts | 2 |
+| Captaincy | Σ captain's standouts, in matches captained | 2 |
 
-- Docking players for a discipline they don't do predicts slightly better still (0.30). It was rejected because it says a specialist batter is a worse player for not bowling.
-- On the club's first ten matches, the spread is unchanged (SD about 6.5 for players with 5+ matches).
-- The average move per match fell from 2.2 to 1.2 points.
-- Pre-match chances moved by 3 points at most, and every completed match kept the same favourite.
+- Career's role weights are those of the match being added, and that match's part stays as it was added. A role that changes later re-weighs only later matches, so a past match never changes.
+- The profile shows career's parts in whole numbers that add up: "Career 76 = 35 start + 11 batting + 29 bowling + 1 fielding".
+- Captaincy is left out of career; it has its own rating.
+- Batting and bowling share a scale, so a batting 60 and a bowling 60 mean the same. Club cricketers split their games between bat and ball, so these grow about half as fast as career. Fielding and captaincy standouts are much smaller, so their scales are too. Captaincy's scale is wide enough that one match as captain can't swing it far.
 
-**Recent form** is a separate, recency-weighted measure. Evidence is 1.8 × balls faced + deliveries bowled + six times recorded fielding chances + 24 for captaining the match. With no evidence, form is unchanged.
+**How it was checked.** On 585 IPL matches, ratings built from the first 55% of each season were compared with the rest of the season (Spearman):
+
+| Predicting the rest of the season | Version 3 | Version 4 (average) | Version 5 (running total) |
+| --- | --- | --- | --- |
+| Career → impact per match | 0.12 | 0.28 | **0.30** |
+| Career → top-3 finishes | 0.07 | 0.19 | **0.21** |
+| Batting → batting impact per innings | 0.22 (skill rating) | — | **0.38** |
+| Bowling → bowling impact per spell | 0.10 (skill rating) | — | **0.21** |
+
+On the club's first ten matches:
+- Career spreads regulars from 29 to 76.
+- A career moves about 1.9 points a match (at most 12.7).
+- None of the 116 better-than-the-field matches lowered a career.
+
+**Recent form** follows the last few matches on the same scale: 35 is an ordinary match. Evidence is 1.8 × balls faced + deliveries bowled + six times recorded fielding chances + 24 for captaining the match. With no evidence, form is unchanged.
 
 ```
-confidence = evidence / (evidence + 24)
-performance = 1 / (1 + exp(-0.8 * matchStandout))     # batting + bowling + fielding standouts in the match
-alpha = 0.30 * confidence
-form = previousForm * (1 - alpha) + performance * 100 * alpha
+alpha = 0.30 * evidence / (evidence + 24)
+form = previousForm * (1 - alpha) + matchLevel * alpha
+matchLevel = 35 + 64 × tanh(matchStandout / 2), or 35 + 34 × tanh(matchStandout) below 0   # batting + bowling + fielding standouts
 ```
 
 MVP awards count completed-match leaders with positive recorded impact. Profiles display career progression and keep per-match before/after values through deterministic history replay. All players in a match use the same pre-match ratings, so update order cannot affect the result.

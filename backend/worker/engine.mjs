@@ -381,10 +381,12 @@ const module = { exports: {} };
     // Only players who did something can win: impact is measured against expectation, so on a beaten side everyone
     // involved can be below zero, and a player who neither batted, bowled nor fielded must not win on a 0.
     const involved = x => faced(x.id) > 0 || bowled(x.id) || x.fieldingChances > 0 || m.innings.some(i => i.retirements.some(r => r.playerID === x.id));
-    add('mom', 'Man of the Match', best((win ? impacts.filter(x => side(x.id) === win) : impacts).filter(involved), x => x.total));
+    // Man of the Match and Fighter go by match score (impact plus what award voters weigh; see Analytics.gs), when present.
+    const award = x => x.matchScore === undefined ? x.total : x.matchScore;
+    add('mom', 'Man of the Match', best((win ? impacts.filter(x => side(x.id) === win) : impacts).filter(involved), award));
     add('batter', 'Batter of the Match', best(impacts.filter(x => faced(x.id) > 0), x => x.batting));
     add('bowler', 'Bowler of the Match', best(impacts.filter(x => bowled(x.id)), x => x.bowling));
-    if (lose) add('fighter', 'Fighter of the Match', best(impacts.filter(x => side(x.id) === lose && involved(x)), x => x.total), 'Best on the losing side');
+    if (lose) add('fighter', 'Fighter of the Match', best(impacts.filter(x => side(x.id) === lose && involved(x)), award), 'Best on the losing side');
     const sr = id => { let r = 0, b = 0; m.innings.forEach(i => { const x = batting(i, id); r += x.runs; b += x.balls; }); return { r, b, sr: b ? r * 100 / b : 0 }; };
     const strikers = impacts.filter(x => sr(x.id).b >= 5).sort((a, b) => sr(b.id).sr - sr(a.id).sr || sr(b.id).r - sr(a.id).r);
     if (strikers.length) add('striker', 'Striker of the Match', strikers[0], 'Strike rate ' + Math.round(sr(strikers[0].id).sr) + ' (min 5 balls)');

@@ -400,18 +400,33 @@ test('captaining moves the captaincy rating, not the career rating',async()=>{
   if(m.status==='live')E.endInnings(m);
   E.beginInnings(m,'P6','P7','P0');E.score(m,{batRuns:4});if(m.status==='live')E.endInnings(m);
   const S=season_(state),r=S.ratings,cap=S.matches[m.id].impacts.find(i=>i.id==='P11');
-  assert.ok(r.P11.captained===1&&r.P11.captaincy>50,'captaincy '+r.P11.captaincy.toFixed(2));
+  assert.ok(r.P11.captained===1&&r.P11.captaincy>r.P11.careerStart,'captaincy '+r.P11.captaincy.toFixed(2));
   // Career leaves captaincy out: it is exactly what it would be had nobody captained.
   const plain=clone(state);delete plain.matches[0].teamACaptainID;delete plain.matches[0].teamBCaptainID;
   assert.ok(cap.captaincy>0&&Math.abs(r.P11.career-season_(plain).ratings.P11.career)<1e-9,'career with and without captaincy: '+r.P11.career.toFixed(3)+' v '+season_(plain).ratings.P11.career.toFixed(3));
-  assert.ok(r.P10.captained===0&&r.P10.captaincy===50,'non-captain unchanged');
+  assert.ok(r.P10.captained===0&&r.P10.captaincy===35&&r.P10.careerStart===35,'non-captain unchanged at the start');
   // The career rating is one number that splits into batting, bowling and fielding parts that add back up to it.
-  for(const[id,x] of Object.entries(r))if(x.matches)assert.ok(Math.abs(50+x.careerBatting+x.careerBowling+x.careerFielding-x.career)<1e-9,id+' career parts add up');
+  for(const[id,x] of Object.entries(r))if(x.matches)assert.ok(Math.abs(x.careerStart+x.careerBatting+x.careerBowling+x.careerFielding-x.career)<1e-9,id+' career parts add up');
   assert.ok(r.P10.careerFielding>0,'the catcher gains from fielding');
   assert.ok(r.P1.careerBowling===0&&r.P1.careerBatting!==0,'a batter who didn’t bowl gets nothing from bowling, good or bad');
   // Everyone starts as a 50/50 all-rounder; batting without bowling moves the player toward a batter, and vice versa.
   assert.ok(r.P1.bowlingShare<0.5&&r.P1.battingWeight===1&&r.P1.bowlingWeight<1,'batter: '+r.P1.bowlingShare.toFixed(2));
   assert.ok(r.P6.bowlingShare>0.5&&r.P6.bowlingWeight===1,'bowler: '+r.P6.bowlingShare.toFixed(2));
+  // Play the same match again a day later. Ratings are running totals: a match better than the field never lowers one,
+  // and a worse one never raises one, whatever the player did before.
+  const twice=clone(state),again=clone(m);again.id=m.id+'-again';again.date=m.date+86400;twice.matches.push(again);
+  const T=season_(twice),sign=v=>Math.abs(v)<1e-12?0:Math.sign(v);
+  for(const mid of [m.id,again.id])for(const c of T.matches[mid].changes){
+    const d=k=>c.after[k]-c.before[k];
+    assert.ok(sign(d('career'))===sign(d('careerTotal')),c.id+' career moves with the match');
+    assert.ok(sign(d('batting'))===sign(d('battingCredit'))&&sign(d('bowling'))===sign(d('bowlingCredit')),c.id+' batting and bowling move with the match');
+    for(const k of ['career','batting','bowling','fielding','captaincy','form'])assert.ok(c.after[k]>=1&&c.after[k]<=99,c.id+' '+k+' two digits');
+  }
+  // The same innings again earns less extra: it is no longer above the player's own average. It still counts as good.
+  const first=S.matches[m.id].impacts,second=T.matches[again.id].impacts;
+  assert.ok(first.some(i=>i.battingStandout>0.05),'someone batted well');
+  for(const i of first.filter(i=>i.battingStandout>0.05)){const j=second.find(x=>x.id===i.id);
+    assert.ok(Math.abs(j.battingStandout-i.battingStandout)<1e-9&&j.battingCredit<i.battingCredit&&j.battingCredit>0,i.id+' credit '+i.battingCredit.toFixed(3)+' then '+j.battingCredit.toFixed(3));}
 });
 
 test('a captain is judged on how he used his bowlers, not on how good they are',async()=>{
@@ -453,9 +468,8 @@ test('each match stands alone: the same captaincy earns the same impact whoever 
   const rated=batting=>Object.fromEntries([...Array(12)].map((_,n)=>['P'+n,{batting,bowling:50,fielding:50,captaincy:50,captained:0,matches:5,career:50,form:50,mvpAwards:0}]));
   const strong=impacts_(m,rated(85)).find(i=>i.id==='P11'),weak=impacts_(m,rated(15)).find(i=>i.id==='P11');
   assert.ok(strong.captaincy>0&&Math.abs(strong.captaincy-weak.captaincy)<1e-9,'against strong '+strong.captaincy.toFixed(2)+', weak '+weak.captaincy.toFixed(2));
-  // Batting and bowling impact don't depend on the players' ratings either; only the recorded opposition does.
+  // Batting and bowling impact don't depend on the players' ratings either.
   impacts_(m,rated(85)).forEach(i=>{const w=impacts_(m,rated(15)).find(x=>x.id===i.id);assert.ok(Math.abs(i.total-w.total)<1e-9,i.id+' total depends on ratings');});
-  assert.ok(impacts_(m,rated(85)).find(i=>i.id==='P6').bowlingOpponent>impacts_(m,rated(15)).find(i=>i.id==='P6').bowlingOpponent,'the opposition is still recorded for the skill ratings');
 });
 
 test('the result counts for captains: a win earns clearly more than a loss costs',async()=>{

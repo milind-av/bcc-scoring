@@ -581,28 +581,47 @@
     const sortKey = PLAYER_SORTS.some(([k]) => k === ui.playerSort) ? ui.playerSort : '', value = sortKey ? sortValues(sortKey) : {};
     const byName = (x, y) => x.name.localeCompare(y.name);
     // Sorted by a rating: one ranked list, best first; players with no matches yet go last, A–Z.
-    const list = players().slice().sort(sortKey ? (x, y) => (value[y.id] ?? -Infinity) - (value[x.id] ?? -Infinity) || byName(x, y) : byName), groups = {};
+    const list = players().filter(p => !sortKey || value[p.id] != null).sort(sortKey ? (x, y) => value[y.id] - value[x.id] || byName(x, y) : byName), groups = {};
     list.forEach(p => (groups[letterOf(p.name)] = groups[letterOf(p.name)] || []).push(p));
     const stats = ui.statTable = playerStatTable();
-    const shown = v => v == null ? '–' : sortKey === 'impact' ? (v > 0 ? '+' : '') + fmt(v, 1) : fmt(v, 1);
+    const shown = v => v == null ? '–' : sortKey === 'impact' ? (v > 0 ? '+' : '') + fmt(v, 1) : fmt(v, 0);
     const row = p => { const r = rating(p.id), c = stats.rows[p.id]; return '<a class="item' + (sortKey ? ' ranked' : '') + '" data-name="' + esc(p.name.toLowerCase()) + '" data-letter="' + letterOf(p.name) + '" data-cat="' + category(p) + '" data-role="' + esc(p.specialty) + '" data-played="' + r.matches + '" data-teams="' + esc(teams().filter(t => t.playerIDs.includes(p.id)).map(t => t.id).join(' ')) + '"' +
       Object.entries(c.data).map(([k, v]) => ' data-' + k + '="' + v + '"').join('') + ' href="#/p/' + esc(p.id) + '"><span class="badge' + (sortKey ? ' rank' : '') + '" style="background:color-mix(in srgb,var(--green) 12%,transparent);color:var(--green)">' + (sortKey ? '' : esc(initials(p.name))) + '</span><div class="grow"><strong>' + esc(p.name) + '</strong><span class="tiny">' + ((p.invitee ? 'Invitee · ' : isRegular(p) ? 'Regular · ' : '')) + esc(p.specialty) + ' · ' + r.matches + ' match' + (r.matches === 1 ? '' : 'es') + '</span>' +
       '<span class="tiny statline bat" hidden>' + esc(c.batText) + '</span><span class="tiny statline bowl" hidden>' + esc(c.bowlText) + '</span></div>' +
       (sortKey ? '<span class="metric"><b>' + shown(value[p.id]) + '</b><small>' + PLAYER_SORTS.find(([k]) => k === sortKey)[2] + '</small></span>' : '') + '<span class="chev">›</span></a>'; };
     const strip = !sortKey && list.length > 12;
     return add + '<div data-form class="searchbar' + (strip ? ' with-az' : '') + '"><input type="search" id="player-search" placeholder="Search ' + list.length + ' players" autocomplete="off" enterkeyhint="go" aria-label="Search players by name" value="' + esc(ui.playerSearch || '') + '"></div>' +
-      playerFilters(strip) +
+      playerFilters(strip) + (sortKey ? '<div class="card tiny" id="rank-note">' + esc(SORT_NOTES[sortKey]) + ' Invitees are left out unless you choose Squad list → Everyone.</div>' : '') +
       '<div class="card list' + (strip ? ' with-az' : '') + '" id="player-list">' + (sortKey ? list.map(row).join('') : ALPHABET.filter(L => groups[L]).map(L => '<div class="letter" id="letter-' + L + '" data-letter="' + L + '">' + L + '</div>' + groups[L].map(row).join('')).join('')) +
       '<div class="tiny" id="player-none" hidden>No players match that search.</div></div>' +
       (strip ? '<nav class="az" id="az" aria-label="Jump to a letter">' + ALPHABET.map(L => '<span data-az="' + L + '">' + L + '</span>').join('') + '</nav><div class="az-bubble" id="az-bubble" hidden></div>' : '');
   }
-  // Sort orders for the Players list: [key, menu label, short label shown beside each player].
-  const PLAYER_SORTS = [['impact', 'Average impact', 'avg impact'], ['career', 'Career rating', 'career']];
-  // Average impact = mean of the player's match impact over every completed match they played, so each game counts
-  // equally (the career rating leans on recent form). Career = the current career rating. No matches → no value.
+  // Sort orders for the Players list: [key, menu label, short label shown beside each player]. A ranked list leaves out
+  // invitees (unless Squad list → Everyone) and players with nothing to rank yet.
+  const PLAYER_SORTS = [['impact', 'Impact per match', 'impact/match'], ['career', 'Career', 'career'], ['batting', 'Best batters', 'batting'], ['bowling', 'Best bowlers', 'bowling'], ['captaincy', 'Best captains', 'captaincy']];
+  const SORT_NOTES = {
+    impact: 'Average impact per completed match played: every game counts the same, however many they have played.',
+    career: 'Career builds up over many matches. Everyone starts at ' + freshRatings_().career + ': a match better than the field raises it and a worse one lowers it, so regulars who play and perform week after week climb toward 99, and nobody gets there from a few big games.',
+    batting: 'Batting rating, built up innings by innings like career (everyone starts at ' + freshRatings_().batting + '). Players who haven’t batted aren’t listed.',
+    bowling: 'Bowling rating, built up spell by spell like career (everyone starts at ' + freshRatings_().bowling + '). Players who haven’t bowled aren’t listed.',
+    captaincy: 'Captaincy rating from the matches they led (everyone starts at ' + freshRatings_().captaincy + '): the result against the pre-match chance, plus field placings and bowling changes. Only players who have captained.' };
+  // Impact per match = mean of the player's match impact over every completed match they played, so each game counts
+  // equally. The ratings count only once there is something to rate: a match, an innings, a spell, a match as captain.
+  const RATED = { career: r => r.matches, batting: r => r.battingInnings, bowling: r => r.bowlingSpells, fielding: r => r.matches, captaincy: r => r.captained };
+  // Where a player stands in one rating: rank and percentile among the players the ranked lists show (regulars and
+  // occasionals who have done it), plus the player himself if he is an invitee. Percentile = share of that pool he is
+  // ahead of, ties counting half (1–99). Null if he hasn't done it yet.
+  const ordinal = n => n + ((n % 100 >= 11 && n % 100 <= 13) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+  function standing(id, key) {
+    const me = rating(id); if (!RATED[key](me)) return null;
+    const pool = players().filter(p => (!p.invitee || p.id === id) && RATED[key](rating(p.id))).map(p => rating(p.id)[key]), v = me[key];
+    const above = pool.filter(x => x > v).length, below = pool.filter(x => x < v).length, n = pool.length;
+    return { rank: above + 1, n, pct: Math.max(1, Math.min(99, Math.round(100 * (below + 0.5 * (n - above - below)) / n))) };
+  }
+  const standingText = st => st ? ordinal(st.rank) + ' of ' + st.n + ' · ' + ordinal(st.pct) + ' percentile' : '';
   function sortValues(key) {
     const s = season(), out = {};
-    if (key === 'career') { players().forEach(p => { if (rating(p.id).matches) out[p.id] = rating(p.id).career; }); return out; }
+    if (RATED[key]) { players().forEach(p => { const r = rating(p.id); if (RATED[key](r)) out[p.id] = r[key]; }); return out; }
     const sum = {}, n = {};
     matches().filter(m => m.status === 'completed').forEach(m => (s.matches[m.id] ? s.matches[m.id].impacts : []).forEach(i => { sum[i.id] = (sum[i.id] || 0) + (i.total || 0); n[i.id] = (n[i.id] || 0) + 1; }));
     Object.keys(n).forEach(id => { out[id] = sum[id] / n[id]; });
@@ -610,7 +629,7 @@
   }
   // Filters: squad list, team, matches played and role. Each is a pill-shaped dropdown; "Clear" resets them.
   const PLAYER_FILTERS = () => [
-    ['cat', 'Squad list', [['regular', 'Regulars'], ['occasional', 'Occasional'], ['invitee', 'Invitees']]],
+    ['cat', 'Squad list', [['regular', 'Regulars'], ['occasional', 'Occasional'], ['invitee', 'Invitees'], ['all', 'Everyone']]],
     ['team', 'Team', teams().map(t => [t.id, t.name])],
     ['played', 'Matches', playedOptions()],
     ['role', 'Role', SPECIALTIES.map(x => [x, x + 's'])]];
@@ -706,7 +725,9 @@
   function filterPlayers() {
     const box = $('player-list'); if (!box) return;
     const words = (ui.playerSearch || '').trim().toLowerCase().split(/\s+/).filter(Boolean), present = {}, f = ui.playerFilter || {};
-    const passes = a => (!f.cat || a.dataset.cat === f.cat) && (!f.role || a.dataset.role === f.role) && (!f.team || a.dataset.teams.split(' ').includes(f.team)) &&
+    // Ranked lists leave invitees out unless asked for (Squad list → Invitees or Everyone).
+    const catOK = a => f.cat === 'all' || (f.cat ? a.dataset.cat === f.cat : !(a.classList.contains('ranked') && a.dataset.cat === 'invitee'));
+    const passes = a => catOK(a) && (!f.role || a.dataset.role === f.role) && (!f.team || a.dataset.teams.split(' ').includes(f.team)) &&
       (!f.played || (f.played === '0' ? +a.dataset.played === 0 : +a.dataset.played >= +f.played)) &&
       (!f.runs || +a.dataset.runs >= +f.runs) && (!f.wkts || +a.dataset.wkts >= +f.wkts) &&
       (!f.avg || (a.dataset.avg !== '' && +a.dataset.avg >= +f.avg)) && (!f.sr || (a.dataset.sr !== '' && +a.dataset.sr >= +f.sr)) &&
@@ -762,19 +783,26 @@
     const p = player(r.id);
     if (!p) return empty('Player unavailable', 'This player is not in the club copy.');
     const rt = rating(p.id), s = season();
-    const bar = (label, v) => '<div><div class="row between small"><span>' + label + '</span><b>' + fmt(v, 0) + '</b></div><div class="bar"><i style="width:' + Math.max(0, Math.min(100, v)) + '%"></i></div></div>';
+    // A rating bar; '–' and an empty bar for a discipline the player hasn't done yet.
+    const bar = (label, v, none, key) => '<div><div class="row between small"><span>' + label + (none ? '' : ' <span class="tiny">· ' + standingText(standing(p.id, key)) + '</span>') + '</span><b>' + (none ? '–' : fmt(v, 0)) + '</b></div><div class="bar"><i style="width:' + (none ? 0 : Math.max(0, Math.min(100, v))) + '%"></i></div></div>';
     const history = Object.entries(s.matches).map(([mid, a]) => ({ m: match(mid), c: a.changes.find(c => c.id === p.id), i: a.impacts.find(i => i.id === p.id) })).filter(x => x.m && x.c);
     const chart = careerChart(p.id, history);
-    // Where the career number comes from: points above or below 50 from batting, bowling and fielding (they add up to it).
-    const part = v => { const r = Math.round((v || 0) * 10) / 10; return (r < 0 ? '−' : '+') + fmt(Math.abs(r), 1); };
+    // Where the career number comes from: the start plus points from batting, bowling and fielding, in whole numbers that
+    // add up to the career shown (largest remainders take the leftover points).
+    const start = rt.careerStart === undefined ? freshRatings_().career : rt.careerStart, shownCareer = Math.round(rt.career);
+    const raw = [rt.careerBatting || 0, rt.careerBowling || 0, rt.careerFielding || 0], floors = raw.map(Math.floor);
+    let left = shownCareer - start - floors.reduce((n, x) => n + x, 0);
+    raw.map((v, k) => [v - floors[k], k]).sort((a, b) => b[0] - a[0]).forEach(([, k]) => { if (left > 0) { floors[k]++; left--; } });
+    const part = (v, what) => (v < 0 ? ' − ' : ' + ') + Math.abs(v) + ' ' + what;
     // The role is worked out from the record (how much of their cricket is bowling), and sets how much each discipline counts.
     const share = rt.bowlingShare === undefined ? 0.5 : rt.bowlingShare, pct = v => Math.round(100 * v) + '%';
     const roleName = share < 0.1 ? 'Batter' : share < 0.45 ? 'Batting all-rounder' : share <= 0.55 ? 'All-rounder' : share <= 0.9 ? 'Bowling all-rounder' : 'Bowler';
     const counts = rt.bowlingWeight === undefined ? '' : rt.bowlingWeight === 0 ? ' · bowling not counted' : rt.battingWeight === 0 ? ' · batting not counted' : rt.bowlingWeight < 1 ? ' · bowling counts ' + pct(rt.bowlingWeight) : rt.battingWeight < 1 ? ' · batting counts ' + pct(rt.battingWeight) : ' · both count in full';
-    const careerParts = rt.matches ? '<div class="tiny"><b>' + roleName + '</b> · bowls ' + pct(share) + ' of the time' + counts + '</div><div class="tiny">Career = 50 ' + part(rt.careerBatting) + ' batting ' + part(rt.careerBowling) + ' bowling ' + part(rt.careerFielding) + ' fielding</div>' : '';
+    const careerParts = rt.matches ? '<div class="tiny"><b>' + roleName + '</b> · bowls ' + pct(share) + ' of the time' + counts + '</div><div class="tiny">Career ' + shownCareer + ' = ' + start + ' start' + part(floors[0], 'batting') + part(floors[1], 'bowling') + part(floors[2], 'fielding') + '</div>' : '';
     return '<div class="card"><div class="row"><span class="badge" style="width:58px;height:58px;font-size:18px;background:color-mix(in srgb,var(--green) 12%,transparent);color:var(--green)">' + esc(initials(p.name)) + '</span><div class="grow"><h2>' + esc(p.name) + '</h2><div class="tiny">' + esc(p.specialty) + (canManage() && p.phone ? ' · ' + esc(p.phone) : '') + '</div></div>' + (canManage() ? '<a class="btn soft small" href="#/edit-player/' + esc(p.id) + '">Edit</a>' : '') + '</div>' +
-      '<div class="row" style="gap:24px"><div><div class="eyebrow">Career</div><div style="font-size:34px;font-weight:800">' + fmt(rt.career, 1) + '</div></div><div><div class="eyebrow">Form</div><div style="font-size:34px;font-weight:800">' + fmt(rt.form, 1) + '</div></div><div><div class="eyebrow">MVP</div><div style="font-size:34px;font-weight:800">' + rt.mvpAwards + '</div></div></div>' + careerParts +
-      bar('Batting', rt.batting) + bar('Bowling', rt.bowling) + bar('Fielding', rt.fielding) + (rt.captained ? bar('Captaincy · ' + rt.captained + ' match' + (rt.captained === 1 ? '' : 'es') + ' as captain', rt.captaincy) : '') + '<div class="tiny">Career judges every innings and spell in its own match, against everyone who played it, and weighs batting and bowling by the player’s role from their record (captaincy is rated separately). The batting, bowling, fielding and captaincy skill ratings start at 50 and update after each completed match, adjusted for opposition strength and evidence.</div></div>' + chart +
+      '<div class="row" style="gap:24px;align-items:flex-start"><div><div class="eyebrow">Career</div><div style="font-size:34px;font-weight:800">' + fmt(rt.career, 0) + '</div>' + (rt.matches ? '<div class="tiny">' + standingText(standing(p.id, 'career')).replace(' · ', '<br>') + '</div>' : '') + '</div><div><div class="eyebrow">Form</div><div style="font-size:34px;font-weight:800">' + fmt(rt.form, 0) + '</div></div><div><div class="eyebrow">MVP</div><div style="font-size:34px;font-weight:800">' + rt.mvpAwards + '</div></div></div>' + careerParts +
+      bar('Batting', rt.batting, !rt.battingInnings, 'batting') + bar('Bowling', rt.bowling, !rt.bowlingSpells, 'bowling') + bar('Fielding', rt.fielding, !rt.matches, 'fielding') + (rt.captained ? bar('Captaincy · ' + rt.captained + ' match' + (rt.captained === 1 ? '' : 'es') + ' as captain', rt.captaincy, false, 'captaincy') : '') +
+      '<div class="tiny">Every rating starts at ' + start + ' and builds up over many matches. Each innings, spell and match is judged against everyone who played that match: one better than the field raises the rating and one worse lowers it, and beating the player’s own usual level counts a little extra. So regulars who play and perform week after week climb toward 99, and nobody gets there from a few big games. Career weighs batting and bowling by the player’s role from their record; captaincy is rated on its own. Form follows the last few matches (' + start + ' is an ordinary match). Ranks and percentiles compare the player with the club’s regulars and occasionals who have done the same; invitees aren’t counted.</div></div>' + chart +
       careerCard(p.id) + matchHistory(p.id, s);
   }
   // Rating after every completed match, with a Career / Batting / Bowling / Fielding switch.
@@ -786,13 +814,13 @@
     const kind = kinds.some(k => k[0] === ui.ratingKind) ? ui.ratingKind : 'career', label = kinds.find(k => k[0] === kind)[2];
     // The captaincy rating only moves in matches the player captained, so plot just those.
     if (kind === 'captaincy') history = history.filter(x => (x.c.after.captained || 0) > (x.c.before.captained || 0));
-    const short = tid => { const t = team(tid); return t ? t.shortName || t.name : '?'; };
+    const short = tid => { const t = team(tid); return t ? t.shortName || t.name : '?'; }, start = freshRatings_()[kind];
     const pts = history.map(x => {
       const m = x.m, mine = m.teamAPlayers.includes(id) ? m.teamAID : m.teamBID, other = mine === m.teamAID ? m.teamBID : m.teamAID, w = E.winnerID(m);
-      return { date: m.date, match: short(mine) + ' v ' + short(other), res: !w ? 'Tied' : w === mine ? 'Won' : 'Lost', before: x.c.before[kind] === undefined ? 50 : x.c.before[kind], after: x.c.after[kind] === undefined ? 50 : x.c.after[kind], impact: x.i ? x.i.total : 0, line: E.statLine(m, id) };
+      return { date: m.date, match: short(mine) + ' v ' + short(other), res: !w ? 'Tied' : w === mine ? 'Won' : 'Lost', before: x.c.before[kind] ?? start, after: x.c.after[kind] ?? start, impact: x.i ? x.i.total : 0, line: E.statLine(m, id) };
     });
     const switcher = '<div class="segment" role="tablist" aria-label="Which rating">' + kinds.map(([k, t]) => '<button role="tab" aria-selected="' + (k === kind) + '" class="' + (k === kind ? 'on' : '') + '" data-act="rating-kind" data-k="' + k + '">' + t + '</button>').join('') + '</div>';
-    return BCCCharts.career(pts, { title: 'Rating progression', label, switcher });
+    return BCCCharts.career(pts, { title: 'Rating progression', label, switcher, start });
   }
   function careerCard(id) {
     const done = matches().filter(m => m.status === 'completed'), c = E.careerStats(done, id);

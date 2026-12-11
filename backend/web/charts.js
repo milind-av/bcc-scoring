@@ -153,19 +153,21 @@ const BCCCharts = (() => {
     if (!m.innings.length || !m.innings[0].events.length) return '<div class="card worm"><div class="eyebrow">Charts</div><div class="tiny">The win %, worm, Manhattan and phase comparison appear once the first ball is bowled.</div></div>';
     return winCard(m) + wormCard(m) + manhattanCard(m) + phaseCard(m);
   }
-  // Career progression: one rating across a player's completed matches, starting from 50 (everyone's starting rating).
+  // Career progression: one rating across a player's completed matches, from where everyone starts (o.start, 35).
+  // Ratings show as whole numbers (two digits); changes keep one decimal so a small move still shows.
   // pts: [{date, match, side, res: 'Won'|'Lost'|'Tied', before, after, impact, line}], oldest first.
   function careerCard(pts, o) {
     const n = pts.length; if (!n) return '';
+    const base = o.start === undefined ? 35 : o.start, r0 = v => String(Math.round(v));
     const vals = [pts[0].before].concat(pts.map(p => p.after)), N = n, now = vals[N], start = vals[0];
     const lo0 = Math.min(...vals), hi0 = Math.max(...vals), step = hi0 - lo0 > 24 ? 10 : 5;
-    const lo = Math.floor(Math.min(lo0 - 1, 50) / step) * step, hi = Math.ceil(Math.max(hi0 + 1, 50) / step) * step;
+    const lo = Math.floor(Math.min(lo0 - 1, base) / step) * step, hi = Math.ceil(Math.max(hi0 + 1, base) / step) * step;
     const W = 340, H = 204, L = 30, R = 40, T = 26, B = 26, pw = W - L - R, ph = H - T - B;
     const X = k => L + (N ? k / N * pw : pw / 2), Y = v => T + ph - (v - lo) / (hi - lo) * ph, f1 = v => v.toFixed(1);
     const day = d => new Date(d * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
     let g = '<text class="axis strong" x="0" y="10">' + esc(o.label) + ' rating</text>';
-    for (let v = lo; v <= hi; v += step) g += '<line class="grid" x1="' + L + '" x2="' + (L + pw) + '" y1="' + f1(Y(v)) + '" y2="' + f1(Y(v)) + '"/><text class="axis' + (v === 50 ? ' strong' : '') + '" x="' + (L - 6) + '" y="' + f1(Y(v) + 3.5) + '" text-anchor="end">' + v + '</text>';
-    g += '<line class="base" x1="' + L + '" x2="' + (L + pw) + '" y1="' + f1(Y(50)) + '" y2="' + f1(Y(50)) + '"/>';
+    for (let v = lo; v <= hi; v += step) g += '<line class="grid" x1="' + L + '" x2="' + (L + pw) + '" y1="' + f1(Y(v)) + '" y2="' + f1(Y(v)) + '"/><text class="axis' + (v === base ? ' strong' : '') + '" x="' + (L - 6) + '" y="' + f1(Y(v) + 3.5) + '" text-anchor="end">' + v + '</text>';
+    g += '<line class="base" x1="' + L + '" x2="' + (L + pw) + '" y1="' + f1(Y(base)) + '" y2="' + f1(Y(base)) + '"/>';
     // Date under every match if they fit ("Oct 11", or the shorter "10/11"); otherwise thinned so labels never touch.
     // The start and the latest match are always labelled.
     const md = d => { const t = new Date(d * 1000); return (t.getMonth() + 1) + '/' + t.getDate(); };
@@ -178,18 +180,18 @@ const BCCCharts = (() => {
     const dots = '<circle class="pt start" cx="' + f1(X(0)) + '" cy="' + f1(Y(start)) + '" r="3"/>' + pts.map((p, k) => '<circle class="pt ' + p.res.toLowerCase() + '" cx="' + f1(X(k + 1)) + '" cy="' + f1(Y(p.after)) + '" r="4.5"/>').join('');
     // Direct labels: the current rating at the end, and the peak if it isn't the latest match.
     const peak = vals.indexOf(hi0);
-    let labels = '<text class="end" x="' + f1(X(N) + 7) + '" y="' + f1(Y(now) + 4) + '">' + now.toFixed(1) + '</text>';
-    if (peak > 0 && peak < N && hi0 - now >= 1 && X(N) - X(peak) > 34) labels += '<text class="axis strong" x="' + f1(X(peak)) + '" y="' + f1(Y(hi0) - 9) + '" text-anchor="middle">Peak ' + hi0.toFixed(1) + '</text>';
+    let labels = '<text class="end" x="' + f1(X(N) + 7) + '" y="' + f1(Y(now) + 4) + '">' + r0(now) + '</text>';
+    if (peak > 0 && peak < N && hi0 - now >= 1 && X(N) - X(peak) > 34) labels += '<text class="axis strong" x="' + f1(X(peak)) + '" y="' + f1(Y(hi0) - 9) + '" text-anchor="middle">Peak ' + r0(hi0) + '</text>';
     const d = now - start, sign = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1);
     const head = '<div class="eyebrow">' + esc(o.title) + '</div>' + (o.switcher || '') +
-      '<div class="headline"><b>' + now.toFixed(1) + '</b> <span class="' + (d >= 0 ? 'pos' : 'neg') + '">' + sign(d) + '</span> <span class="tiny">since the start · ' + n + ' match' + (n === 1 ? '' : 'es') + '</span></div>';
-    const legend = '<div class="clegend"><span class="ckey"><i class="line"></i>' + esc(o.label) + ' rating after each match</span><span class="ckey"><i class="dot won"></i>Won</span><span class="ckey"><i class="dot lost"></i>Lost</span><span class="ckey"><i class="dash"></i>Start (50)</span></div>';
+      '<div class="headline"><b>' + r0(now) + '</b> <span class="' + (d >= 0 ? 'pos' : 'neg') + '">' + sign(d) + '</span> <span class="tiny">since the start · ' + n + ' match' + (n === 1 ? '' : 'es') + '</span></div>';
+    const legend = '<div class="clegend"><span class="ckey"><i class="line"></i>' + esc(o.label) + ' rating after each match</span><span class="ckey"><i class="dot won"></i>Won</span><span class="ckey"><i class="dot lost"></i>Lost</span><span class="ckey"><i class="dash"></i>Start (' + base + ')</span></div>';
     const data = { kind: 'career', label: o.label, start, pts: pts.map(p => ({ day: new Date(p.date * 1000).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }), match: p.match, res: p.res, before: p.before, after: p.after, impact: p.impact, line: p.line })) };
     const table = '<details><summary class="tiny">Show as table</summary><table><tr><th>Date</th><th>Match</th><th>Result</th><th>' + esc(o.label) + '</th><th>Change</th></tr>' +
-      pts.slice().reverse().map(p => '<tr><td>' + esc(day(p.date)) + '</td><td>' + esc(p.match) + '</td><td>' + esc(p.res) + '</td><td>' + p.after.toFixed(1) + '</td><td class="' + (p.after - p.before >= 0 ? 'pos' : 'neg') + '">' + sign(p.after - p.before) + '</td></tr>').join('') +
-      '<tr><td>Start</td><td colspan="2" class="tiny">Every player starts at 50</td><td>' + start.toFixed(1) + '</td><td></td></tr></table></details>';
+      pts.slice().reverse().map(p => '<tr><td>' + esc(day(p.date)) + '</td><td>' + esc(p.match) + '</td><td>' + esc(p.res) + '</td><td>' + r0(p.after) + '</td><td class="' + (p.after - p.before >= 0 ? 'pos' : 'neg') + '">' + sign(p.after - p.before) + '</td></tr>').join('') +
+      '<tr><td>Start</td><td colspan="2" class="tiny">Every player starts at ' + base + '</td><td>' + r0(start) + '</td><td></td></tr></table></details>';
     return '<div class="card worm career">' + head + legend +
-      '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(o.label + ' rating after each of ' + n + ' matches: now ' + now.toFixed(1) + ', started at ' + start.toFixed(1)) + '" data-chart="' + esc(JSON.stringify(data)) + '" data-geo="' + [L, pw, Math.max(N, 1)].join(',') + '">' + g + line + dots + labels + '<line class="cross" x1="0" x2="0" y1="' + T + '" y2="' + (T + ph) + '" visibility="hidden"/></svg>' +
+      '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(o.label + ' rating after each of ' + n + ' matches: now ' + r0(now) + ', started at ' + r0(start)) + '" data-chart="' + esc(JSON.stringify(data)) + '" data-geo="' + [L, pw, Math.max(N, 1)].join(',') + '">' + g + line + dots + labels + '<line class="cross" x1="0" x2="0" y1="' + T + '" y2="' + (T + ph) + '" visibility="hidden"/></svg>' +
       '<div class="readout tiny" aria-live="polite">Tap or hover a match to see how it changed the rating.</div>' + table + '</div>';
   }
   // Worm readout: the score after the over under the pointer, and who fell in it.
@@ -200,9 +202,9 @@ const BCCCharts = (() => {
     const cross = svg.querySelector('.cross'), readout = svg.parentNode.querySelector('.readout'), at = x => { cross.setAttribute('x1', L + x / N * pw); cross.setAttribute('x2', L + x / N * pw); cross.setAttribute('visibility', 'visible'); };
     if (data.kind === 'career') {
       const k = Math.max(0, Math.min(data.pts.length, Math.round((vx - L) / pw * N))); at(k);
-      if (!k) { readout.textContent = 'Start: every player begins at ' + data.start.toFixed(1) + '.'; return; }
+      if (!k) { readout.textContent = 'Start: every player begins at ' + Math.round(data.start) + '.'; return; }
       const p = data.pts[k - 1], d = p.after - p.before;
-      readout.textContent = p.day + ' · ' + p.match + ' · ' + p.res + ' — ' + data.label + ' ' + p.before.toFixed(1) + ' → ' + p.after.toFixed(1) + ' (' + (d >= 0 ? '+' : '−') + Math.abs(d).toFixed(1) + ') · impact ' + p.impact.toFixed(1) + (p.line ? ' · ' + p.line : '');
+      readout.textContent = p.day + ' · ' + p.match + ' · ' + p.res + ' — ' + data.label + ' ' + Math.round(p.before) + ' → ' + Math.round(p.after) + ' (' + (d >= 0 ? '+' : '−') + Math.abs(d).toFixed(1) + ') · impact ' + p.impact.toFixed(1) + (p.line ? ' · ' + p.line : '');
       return;
     }
     if (data.kind === 'manhattan') {

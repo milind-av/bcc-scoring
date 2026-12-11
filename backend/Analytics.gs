@@ -1,14 +1,17 @@
 /* Impact and ratings model. The web app is the reference implementation; Boundary/Core/Analytics.swift
  * (the unmaintained iPhone app) still has the earlier model. See docs/RATINGS.md. */
-function freshRatings_() { return { batting: 50, bowling: 50, fielding: 50, captaincy: 50, captained: 0, matches: 0, career: 50, impactTotal: 0, careerBatting: 0, careerBowling: 0, careerFielding: 0, battingStandoutTotal: 0, bowlingStandoutTotal: 0, fieldingStandoutTotal: 0, battingUnits: 0, bowlingUnits: 0, bowlingShare: 0.5, battingWeight: 1, bowlingWeight: 1, form: 50, mvpAwards: 0 }; }
-function expected_(own, opponent) { return 1 / (1 + Math.pow(10, (opponent - own) / 40)); }
-// Evidence weight of one ball faced relative to one ball bowled. In the club's first nine matches a typical innings
-// was 8 balls and a typical spell 15, so a ball faced counts 15/8 ≈ 1.8: a typical innings and a typical spell then
-// move ratings the same amount (before, bowling ratings moved ~1.5× faster just because bowlers see more balls).
+// Every rating starts at CAREER_START_ (35) and builds up from there (see season_).
+function freshRatings_() { return { career: CAREER_START_, batting: CAREER_START_, bowling: CAREER_START_, fielding: CAREER_START_, captaincy: CAREER_START_, form: CAREER_START_, strength: CAREER_START_, careerStart: CAREER_START_, captained: 0, matches: 0, impactTotal: 0, careerTotal: 0, careerBatting: 0, careerBowling: 0, careerFielding: 0, careerBattingTotal: 0, careerBowlingTotal: 0, careerFieldingTotal: 0, battingStandoutTotal: 0, bowlingStandoutTotal: 0, fieldingStandoutTotal: 0, battingInnings: 0, bowlingSpells: 0, battingCredit: 0, bowlingCredit: 0, captaincyCredit: 0, battingUnits: 0, bowlingUnits: 0, bowlingShare: 0.5, battingWeight: 1, bowlingWeight: 1, mvpAwards: 0 }; }
+// How much a match tells about a player's form. A ball faced counts 1.8 balls bowled (in the club's first nine matches a
+// typical innings was 8 balls and a typical spell 15, so a typical innings and a typical spell count the same), a
+// fielding chance 6, and captaining a match 24 (like a full 4-over spell: the captain decides for the whole innings).
 const BAT_EVIDENCE_ = 1.8;
 const BRILLIANT_HELD_ = 0.35;   // how often a chance the scorer calls brilliant is held
-// Captaining a match is evidence like facing or bowling 24 balls (a full 4-over spell): the captain makes decisions for the whole fielding innings.
 const CAPTAIN_EVIDENCE_ = 24;
+// Form: a quick-moving average of how each recent match went, on the same scale as the ratings (an ordinary match is 35,
+// the start): each match pulls it up to 30% of the way (less when the player did little) toward that match's level,
+// buildUp_(standout, FORM_SCALE_).
+const FORM_SCALE_ = 2;
 // Career rating: one number for how good a player is, built from matches judged on their own terms. Each innings and each
 // spell gets a "standout" in its own match (see season_), so one expensive spell is one data point, never pooled with
 // the player's other overs; captaincy has its own rating.
@@ -18,18 +21,37 @@ const CAPTAIN_EVIDENCE_ = 24;
 // discipline counts in full; the other counts in proportion, from nothing at a 10% share to in full at 50%: a genuine
 // all-rounder gets full credit for both, and a specialist batter or bowler loses nothing for the discipline he doesn't
 // do (a player who doesn't bowl in a match simply gets nothing for bowling in it).
-// Career = 50 + CAREER_SCALE_ × (battingWeight × batting standouts + bowlingWeight × bowling standouts + fielding
-// standouts) ÷ (matches + CAREER_PRIOR_): every match counts equally, one big game can't top the table (it is shrunk
-// toward 50 by CAREER_PRIOR_ imaginary average matches), and a few spells or innings can only move it a little.
-// careerBatting, careerBowling and careerFielding are those three terms: they add up to the career rating (50 + batting
-// + bowling + fielding), so "Career 61: batting +6, bowling +4, fielding +1" says where the number comes from.
-// On the first ten matches a scale of CAREER_SCALE_ keeps the same overall spread as the previous career rating (SD about
-// 6.5 for players with 5+ matches) while the biggest one-match move is about half what it was. Tested on 585 IPL matches
-// (careers from the first 55% of each season against the rest), it predicts players' later impact per match far better
-// than the previous career rating (Spearman 0.27 against 0.12; top-3 finishes 0.19 against 0.07), in all nine seasons.
-// (Docking players for a discipline they don't do predicts a little better still, 0.30, but says a specialist batter is
-// a worse player for not bowling; the club wants each judged in his role.)
-const CAREER_SCALE_ = 20, CAREER_PRIOR_ = 9, CAREER_SHORT_BALLS_ = 24;
+// Career builds up: the top is for regulars who play and perform week after week. It is a running total, so a match
+// moves it the way that match went: a match better than the field always raises it, a worse one always lowers it, and a
+// good match never costs a player for being below his own best (an average would).
+//   credit  = standout + OWN_FORM_WEIGHT_ × |standout| × tanh(standout − his own average standout so far)
+//             (per innings and per spell: a median batter's century earns more than the same century from the club's best
+//             batter, a good day below a player's usual level earns less, but the standout's sign always decides the direction)
+//   total  += battingWeight × batting credit + bowlingWeight × bowling credit + fielding standout   (weights as of that match)
+//   career  = 35 + 64 × tanh(total ÷ 20) above the start, 35 + 34 × tanh(total ÷ 10) below it
+// Everyone starts at CAREER_START_ (35). Each match's standout is soft-capped at CAREER_MATCH_CAP_ (a blinder counts about
+// as much as two very good games), so the top is reached by stacking good matches, not by one; tanh keeps every rating two
+// digits (1–99) however long a career gets. Role weights are frozen per match: a role that changes later re-weighs only
+// the matches after it, so a past match never changes a player's career.
+// careerBatting, careerBowling and careerFielding split career − start in proportion to each part's total, so they add up:
+// career = start + batting + bowling + fielding.
+// The batting, bowling, fielding and captaincy ratings are built the same way from that discipline alone (batting from
+// batting credits, bowling from bowling credits, fielding from fielding standouts, captaincy from the captain's standout
+// in the matches he led), each on its own scale: club cricketers split their games between bat and ball, so a
+// discipline's total grows about half as fast as career's, and fielding and captaincy standouts are much smaller.
+// Tested on 585 IPL matches (careers from the first 55% of each season against the rest): a running total predicts later
+// impact as well as an average (Spearman 0.285 against 0.283), and ranks batters (0.38) and bowlers (0.21) for the
+// matches to come better than the opposition-adjusted skill ratings it replaces (0.22 and 0.10).
+// Pre-match chances need a number that doesn't stretch as careers build up, so they use `strength`: the same total over
+// matches + 9 on a fixed scale of 20 (the career rating as first deployed in version 4).
+const CAREER_START_ = 35, CAREER_SCALE_ = 25, DISCIPLINE_SCALE_ = 12, FIELDING_SCALE_ = 2, CAPTAINCY_SCALE_ = 2, CAREER_SHORT_BALLS_ = 24, CAREER_MATCH_CAP_ = 2, STRENGTH_SCALE_ = 20, STRENGTH_PRIOR_ = 9;
+const OWN_FORM_WEIGHT_ = 0.5, OWN_FORM_PRIOR_ = 3;
+// Up from the start toward 99 (scale = the total that gets three quarters of the way to 99's tanh(1)), down toward 1 twice as fast.
+const buildUp_ = (total, scale) => total >= 0 ? CAREER_START_ + (99 - CAREER_START_) * Math.tanh(total / scale) : CAREER_START_ + (CAREER_START_ - 1) * Math.tanh(2 * total / scale);
+const careerRating_ = total => buildUp_(total, CAREER_SCALE_);
+// One innings or spell's credit: its standout, plus a part for how it compares with the player's own average standout in
+// that discipline (shrunk toward 0 by OWN_FORM_PRIOR_ imaginary average innings). |credit| ≥ half |standout|, same sign.
+const ownFormCredit_ = (standout, total, count) => standout + OWN_FORM_WEIGHT_ * Math.abs(standout) * Math.tanh(standout - total / (count + OWN_FORM_PRIOR_));
 const roleWeights_ = share => ({ battingWeight: Math.min(1, Math.max(0, (0.9 - share) / 0.4)), bowlingWeight: Math.min(1, Math.max(0, (share - 0.1) / 0.4)) });
 // Version 4 (December 2026), after comparing with CricHeroes MVP, IPL MVP, ESPNcricinfo Smart Stats, the PCA MVP and
 // published T20 research (see docs/RATINGS.md):
@@ -37,7 +59,6 @@ const roleWeights_ = share => ({ battingWeight: Math.min(1, Math.max(0, (0.9 - s
 //    run he scores (runs on the board, not balls survived: a quick 25 off 16 beats a slow 30 off 35); a bowler earns it
 //    for every ball, since a replacement bowler concedes (1 + REPLACEMENT_) of the rate and takes (1 − REPLACEMENT_) as
 //    many wickets. So an ordinary innings or spell is a positive contribution, and batting and bowling gain alike.
-//    The skill ratings still use impact against the average (…VsAverage), so they don't drift upwards.
 //  - Runs are worth more in a low-scoring match: run terms are scaled by √(RUN_REFERENCE_ ÷ this match's scoring rate).
 //    Wickets are not scaled, so (as in the PCA's MVP) runs count for more in low-scoring games and wickets in high-scoring ones.
 //  - A new batter's wicket is cheaper to lose than a set batter's (SET_START_ of a wicket first ball, a full wicket by
@@ -46,17 +67,14 @@ const roleWeights_ = share => ({ battingWeight: Math.min(1, Math.max(0, (0.9 - s
 //    against its own expectation, so neither gains overall; this only makes taking wickets count for more than
 //    economy, and a 5-for count for more than a long par innings, without making ducks dearer.
 //  - Each match stands alone: impact doesn't depend on anyone's rating from earlier games (no opposition weighting, and
-//    a captain's win counts the same against any side). The skill ratings still account for the opposition.
+//    a captain's win counts the same against any side).
 // Calibrated on the club's first ten matches against the owner's verdicts on four of them (a 5-wicket haul and a 3 for 6
 // as the best bowling, a quick 25 off 16 over a slower 30 off 35, an all-round display as Man of the Match), and checked on
 // 585 IPL matches (2018–2026, Cricsheet): see HAUL_BONUS_ below.
-// Bowling impact swings more than batting now that wickets count for more, so a bowling rating takes a smaller step per
-// point of impact (scale 13 against batting's 8): on the first ten matches both then move about 1.05 points a match.
-const BOWL_RATING_SCALE_ = 13;
 const REPLACEMENT_ = 0.3, RUN_REFERENCE_ = 0.95, SET_START_ = 0.3, SET_BALLS_ = 12, BOWLER_WICKET_WEIGHT_ = 2;
 // The occasion, as players and crowds see it: a wicket keeps WICKET_TIME_FLOOR_ of its value however late it falls,
 // a bowler earns HAUL_BONUS_ for each wicket after his second, and a batter MILESTONE_BONUS_ for a fifty (twice that
-// for a hundred). These go into impact and awards only, not the skill ratings.
+// for a hundred). These go into impact and awards.
 // Tuned to the official Player of the Match in 585 IPL matches (2018–2026, Cricsheet), testing each season with settings
 // tuned on the other eight: the haul bonus (9–12) and fifty bonus (9) were chosen in all nine runs, and a new batter's
 // wicket at 0.3 in most. Man of the Match then agrees with the official pick 71% of the time (before: 68%; CricHeroes
@@ -65,11 +83,6 @@ const REPLACEMENT_ = 0.3, RUN_REFERENCE_ = 0.95, SET_START_ = 0.3, SET_BALLS_ = 
 // WICKET_SHARE_ 0.36 makes an average T20 wicket (22 runs per wicket) worth 8 runs, as before; it now follows the match.
 const WICKET_TIME_FLOOR_ = 0.35, HAUL_BONUS_ = 10, MILESTONE_BONUS_ = 9, WICKET_SHARE_ = 0.36;
 const setWeight_ = faced => SET_START_ + (1 - SET_START_) * Math.min(1, faced / SET_BALLS_);
-function ratingUpdate_(own, opponent, impact, exposure, scale) {
-  if (!exposure) return own;
-  const actual = 1 / (1 + Math.exp(-impact / scale));
-  return Math.min(100, Math.max(0, own + 14 * exposure / (exposure + 18) * (actual - expected_(own, opponent))));
-}
 function season_(state) {
   const ratings = Object.fromEntries(state.players.map(p => [p.id, freshRatings_()])), matches = {};
   // The club's catch rate so far: 80% to begin with, updated by catches held and dropped, capped at 85% because
@@ -77,7 +90,7 @@ function season_(state) {
   let held = 0, dropped = 0;
   state.matches.filter(m => m.status === 'completed').sort((a, b) => a.date - b.date || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).forEach(m => {
     const catchRate = Math.min(0.85, (held + 8 * 0.8) / (held + dropped + 8));
-    const impacts = impacts_(m, ratings, catchRate), changes = [], beforeMatch = structuredClone_(ratings);
+    const impacts = impacts_(m, ratings, catchRate), changes = [];
     // Career judges each match on its own terms ("standout"). An innings is compared with the batting impact of everyone in
     // the match, a spell with the bowling impact of everyone, each in units of that match's spread (someone who didn't bat
     // or bowl counts as 0 there): so four average overs are worth something, a short spell isn't judged against the big
@@ -89,7 +102,7 @@ function season_(state) {
     const meanOf = v => v.length ? v.reduce((n, x) => n + x, 0) / v.length : 0, spreadOf = v => { const m = meanOf(v); return Math.max(1, Math.sqrt(meanOf(v.map(x => (x - m) ** 2)))); };
     const standoutOf = (value, balls) => {
       const v = impacts.map(i => balls(i) > 0 ? value(i) : 0), mean = meanOf(v), spread = spreadOf(v);
-      return i => { if (!(balls(i) > 0)) return 0; const z = (value(i) - mean) / spread; return z < 0 ? z * balls(i) / (balls(i) + CAREER_SHORT_BALLS_) : z; };
+      return i => { if (!(balls(i) > 0)) return 0; const z = (value(i) - mean) / spread; return z < 0 ? z * balls(i) / (balls(i) + CAREER_SHORT_BALLS_) : CAREER_MATCH_CAP_ * Math.tanh(z / CAREER_MATCH_CAP_); };
     };
     // A typical innings and spell in this match, for each player's batting/bowling role.
     const typical = balls => { const v = impacts.map(balls).filter(b => b > 0); return v.length ? meanOf(v) : 1; };
@@ -100,35 +113,46 @@ function season_(state) {
     impacts.forEach(i => { held += i.catchesHeld; dropped += i.drops; });
     impacts.forEach(i => {
       const before = Object.assign({}, ratings[i.id] || freshRatings_()), after = Object.assign({}, before, { matches: before.matches + 1 });
-      after.batting = ratingUpdate_(before.batting, i.ballsFaced ? i.battingOpponent / i.ballsFaced : 50, i.battingVsAverage, i.ballsFaced * BAT_EVIDENCE_, 8);
-      after.bowling = ratingUpdate_(before.bowling, i.ballsBowled ? i.bowlingOpponent / i.ballsBowled : 50, i.bowlingVsAverage, i.ballsBowled, BOWL_RATING_SCALE_);
-      after.fielding = ratingUpdate_(before.fielding, i.fieldingChances ? i.fieldingOpponent / i.fieldingChances : 50, i.fieldingVsExpected, i.fieldingChances * 6, 7);
-      // Captaincy rating: only for the match's two captains, judged against the opponent: the opposing captain's
-      // captaincy rating and his side's strength (the average career rating of their XI), half each.
+      // Captaincy counts only for the match's two captains. Their impact already weighs the result against the pre-match
+      // chance, so beating a stronger side earns more.
       const captainSide = i.id === m.teamACaptainID ? 'A' : i.id === m.teamBCaptainID ? 'B' : null;
-      if (captainSide) {
-        const rival = captainSide === 'A' ? m.teamBCaptainID : m.teamACaptainID, rivalXI = captainSide === 'A' ? m.teamBPlayers : m.teamAPlayers;
-        const rivalCaptain = rival ? ((beforeMatch[rival] || {}).captaincy ?? 50) : null;
-        const rivalSide = rivalXI.length ? rivalXI.reduce((n, id) => n + (beforeMatch[id] || freshRatings_()).career, 0) / rivalXI.length : 50;
-        const opponent = rivalCaptain === null ? rivalSide : (rivalCaptain + rivalSide) / 2;
-        after.captaincy = ratingUpdate_(before.captaincy === undefined ? 50 : before.captaincy, opponent, i.captaincy, CAPTAIN_EVIDENCE_, 8);
-        after.captained = (before.captained || 0) + 1;
-      }
-      const sBat = batZ(i), sBowl = bowlZ(i), standout = sBat + sBowl + fieldZ(i);
-      Object.assign(i, { standout, battingStandout: sBat, bowlingStandout: sBowl });
-      after.impactTotal = (before.impactTotal || 0) + standout;
-      after.battingStandoutTotal = (before.battingStandoutTotal || 0) + sBat;
-      after.bowlingStandoutTotal = (before.bowlingStandoutTotal || 0) + sBowl;
-      after.fieldingStandoutTotal = (before.fieldingStandoutTotal || 0) + fieldZ(i);
-      after.battingUnits = (before.battingUnits || 0) + i.ballsFaced / typicalInnings;
-      after.bowlingUnits = (before.bowlingUnits || 0) + i.ballsBowled / typicalSpell;
+      if (captainSide) after.captained = (before.captained || 0) + 1;
+      const sBat = batZ(i), sBowl = bowlZ(i), sField = fieldZ(i), standout = sBat + sBowl + sField;
+      // Captaincy standout: the captain's impact in units of the match's spread, soft-capped like the others.
+      const sCapt = captainSide ? CAREER_MATCH_CAP_ * Math.tanh(i.captaincy / fieldSpread / CAREER_MATCH_CAP_) : 0;
+      const n0 = k => before[k] || 0;
+      const cBat = i.ballsFaced > 0 ? ownFormCredit_(sBat, n0('battingStandoutTotal'), n0('battingInnings')) : 0;
+      const cBowl = i.ballsBowled > 0 ? ownFormCredit_(sBowl, n0('bowlingStandoutTotal'), n0('bowlingSpells')) : 0;
+      Object.assign(i, { standout, battingStandout: sBat, bowlingStandout: sBowl, fieldingStandout: sField, captaincyStandout: sCapt, battingCredit: cBat, bowlingCredit: cBowl });
+      after.impactTotal = n0('impactTotal') + standout;
+      after.battingStandoutTotal = n0('battingStandoutTotal') + sBat;
+      after.bowlingStandoutTotal = n0('bowlingStandoutTotal') + sBowl;
+      after.fieldingStandoutTotal = n0('fieldingStandoutTotal') + sField;
+      after.battingInnings = n0('battingInnings') + (i.ballsFaced > 0 ? 1 : 0);
+      after.bowlingSpells = n0('bowlingSpells') + (i.ballsBowled > 0 ? 1 : 0);
+      after.battingCredit = n0('battingCredit') + cBat;
+      after.bowlingCredit = n0('bowlingCredit') + cBowl;
+      after.captaincyCredit = n0('captaincyCredit') + sCapt;
+      after.battingUnits = n0('battingUnits') + i.ballsFaced / typicalInnings;
+      after.bowlingUnits = n0('bowlingUnits') + i.ballsBowled / typicalSpell;
       after.bowlingShare = (after.bowlingUnits + 1) / (after.battingUnits + after.bowlingUnits + 2);
       Object.assign(after, roleWeights_(after.bowlingShare));
-      const careerPart = total => CAREER_SCALE_ * total / (after.matches + CAREER_PRIOR_);
-      after.careerBatting = careerPart(after.battingWeight * after.battingStandoutTotal); after.careerBowling = careerPart(after.bowlingWeight * after.bowlingStandoutTotal); after.careerFielding = careerPart(after.fieldingStandoutTotal);
-      after.career = Math.min(100, Math.max(0, 50 + after.careerBatting + after.careerBowling + after.careerFielding));
-      const evidence=i.ballsFaced*BAT_EVIDENCE_+i.ballsBowled+i.fieldingChances*6+(captainSide?CAPTAIN_EVIDENCE_:0);
-      if(evidence){const confidence=evidence/(evidence+24),performance=1/(1+Math.exp(-standout*0.8));const alpha=0.30*confidence;after.form=before.form*(1-alpha)+performance*100*alpha;}
+      // This match's weighted credits join the running totals at this match's role weights, and stay as they were added.
+      after.careerBattingTotal = n0('careerBattingTotal') + after.battingWeight * cBat;
+      after.careerBowlingTotal = n0('careerBowlingTotal') + after.bowlingWeight * cBowl;
+      after.careerFieldingTotal = n0('careerFieldingTotal') + sField;
+      const parts = [after.careerBattingTotal, after.careerBowlingTotal, after.careerFieldingTotal], total = parts[0] + parts[1] + parts[2];
+      after.careerTotal = total; after.career = careerRating_(total); after.careerStart = CAREER_START_;
+      // Rating points per point of total: the curve's average slope from the start (its slope at the start when total is 0).
+      const slope = total ? (after.career - CAREER_START_) / total : (99 - CAREER_START_) / CAREER_SCALE_;
+      [after.careerBatting, after.careerBowling, after.careerFielding] = parts.map(x => slope * x);
+      after.batting = buildUp_(after.battingCredit, DISCIPLINE_SCALE_);
+      after.bowling = buildUp_(after.bowlingCredit, DISCIPLINE_SCALE_);
+      after.fielding = buildUp_(after.fieldingStandoutTotal, FIELDING_SCALE_);
+      after.captaincy = buildUp_(after.captaincyCredit, CAPTAINCY_SCALE_);
+      after.strength = Math.min(99, Math.max(1, CAREER_START_ + STRENGTH_SCALE_ * total / (after.matches + STRENGTH_PRIOR_)));
+      const evidence = i.ballsFaced * BAT_EVIDENCE_ + i.ballsBowled + i.fieldingChances * 6 + (captainSide ? CAPTAIN_EVIDENCE_ : 0);
+      if (evidence) { const alpha = 0.30 * evidence / (evidence + 24); after.form = before.form * (1 - alpha) + buildUp_(standout, FORM_SCALE_) * alpha; }
       if(impacts[0]?.id===i.id&&impacts[0].total>0)after.mvpAwards++;
       ratings[i.id] = after; changes.push({ id: i.id, before: before, after: after });
     });
@@ -174,11 +198,13 @@ function winModel_(match) {
     }
   };
 }
-// Pre-match chance that team A wins, from both XIs' average career ratings before the match. A whole XI's average sits
-// much closer to 50 than individual careers do, so the scale is sharp: a 2-point gap in average career is about 56–44,
-// 4 points about 61–39, 8 points about 72–28; capped at 90–10. (Tuned with the career spread from CAREER_SCALE_: if careers spread further, widen this.)
+// Pre-match chance that team A wins, from both XIs' average strength before the match. A whole XI's average sits
+// much closer to the start than individual strengths do, so the scale is sharp: a 2-point gap in average strength is about
+// 56–44, 4 points about 61–39, 8 points about 72–28; capped at 90–10. (`strength` uses a fixed scale, so this stays
+// calibrated as careers build up; only the gap matters, not where the scale starts.)
 const TEAM_STRENGTH_SCALE_ = 20;
-function teamStrength_(ids, ratings) { return ids.length ? ids.reduce((n, id) => n + ((ratings || {})[id] || freshRatings_()).career, 0) / ids.length : 50; }
+const strengthOf_ = r => !r ? CAREER_START_ : r.strength !== undefined ? r.strength : r.career;
+function teamStrength_(ids, ratings) { return ids.length ? ids.reduce((n, id) => n + strengthOf_((ratings || {})[id]), 0) / ids.length : CAREER_START_; }
 function preMatchChance_(match, ratings) {
   if (!ratings) return 0.5;
   const gap = teamStrength_(match.teamBPlayers, ratings) - teamStrength_(match.teamAPlayers, ratings);
@@ -216,7 +242,7 @@ function winCurve_(match, ratings) {
 // catchRate: how often the club holds a catch (from season_); a taken catch is measured against it for the fielding rating.
 function impacts_(match, ratings, catchRate) {
   ratings = ratings || {}; const held = catchRate === undefined ? 0.8 : catchRate;
-  const ledger = Object.fromEntries([...new Set(match.teamAPlayers.concat(match.teamBPlayers))].sort().map(id => [id, { id: id, batting: 0, bowling: 0, battingVsAverage: 0, bowlingVsAverage: 0, battingOverReplacement: 0, bowlingOverReplacement: 0, fielding: 0, captaincy: 0, captainOpportunities: 0, ballsFaced: 0, ballsBowled: 0, fieldingChances: 0, fieldingVsExpected: 0, catchesHeld: 0, runsSaved: 0, drops: 0, battingOpponent: 0, bowlingOpponent: 0, fieldingOpponent: 0, peerStrikeRate: null }]));
+  const ledger = Object.fromEntries([...new Set(match.teamAPlayers.concat(match.teamBPlayers))].sort().map(id => [id, { id: id, batting: 0, bowling: 0, battingVsAverage: 0, bowlingVsAverage: 0, battingOverReplacement: 0, bowlingOverReplacement: 0, fielding: 0, captaincy: 0, captainOpportunities: 0, ballsFaced: 0, ballsBowled: 0, fieldingChances: 0, fieldingVsExpected: 0, catchesHeld: 0, runsSaved: 0, drops: 0, peerStrikeRate: null }]));
   // Version 3 (December 2026), calibrated on the club's first nine matches. Every skill is measured against what
   // was expected in this match, so none of them gains just by being used:
   //  - runs against this match's own scoring rate (blended towards a format par only while the sample is small);
@@ -277,7 +303,6 @@ function impacts_(match, ratings, catchRate) {
   walk((e, d, index, legal, score, wickets) => {
     const made = id => ballsSoFar[index + ':' + id] || 0;
     const inn = match.innings[index], leverage = leverageAt(index, score, legal, wickets);
-    const batRating = (ratings[e.strikerID] || freshRatings_()).batting, bowlRating = (ratings[e.bowlerID] || freshRatings_()).bowling;
     const isFaced = d.extra !== 'wide', isLegal = !['wide', 'noBall'].includes(d.extra), total = d.batRuns + d.extraRuns + d.noBallByes;
     const v = wicketValue * resource(legal, wickets);
     ledger[e.strikerID].peerStrikeRate = par * 100;
@@ -299,12 +324,12 @@ function impacts_(match, ratings, catchRate) {
       if (d.dismissedPlayerID !== e.strikerID && ledger[d.dismissedPlayerID]) ledger[d.dismissedPlayerID].battingVsAverage -= outCost(v, made(d.dismissedPlayerID)) * leverage;
     }
     if (isFaced) ballsSoFar[index + ':' + e.strikerID] = made(e.strikerID) + 1;
-    // Each match stands alone: the situation weights a ball, the players' ratings don't (they are only recorded, for the skill ratings).
+    // Each match stands alone: the situation weights a ball, the players' ratings don't.
     const batWeight = leverage, bowlWeight = leverage;
     ledger[e.strikerID].battingVsAverage += batting * batWeight; ledger[e.strikerID].battingOverReplacement += batOverReplacement * batWeight;
-    if (isFaced) { ledger[e.strikerID].ballsFaced++; ledger[e.strikerID].battingOpponent += bowlRating; }
+    if (isFaced) ledger[e.strikerID].ballsFaced++;
     ledger[e.bowlerID].bowlingVsAverage += bowling * bowlWeight; ledger[e.bowlerID].bowlingOverReplacement += bowlOverReplacement * bowlWeight;
-    ledger[e.bowlerID].ballsBowled++; ledger[e.bowlerID].bowlingOpponent += batRating;
+    ledger[e.bowlerID].ballsBowled++;
     let fieldValue = 0;
     if (d.fielding) {
       const f = d.fielding;
@@ -328,7 +353,7 @@ function impacts_(match, ratings, catchRate) {
       if (f.kind === 'droppedCatch') vsExpected -= gap * held;
       ledger[f.playerID].fieldingVsExpected += vsExpected * leverage;
       ledger[f.playerID].fielding += fieldValue * leverage; ledger[f.playerID].fieldingChances++;
-      ledger[f.playerID].fieldingOpponent += batRating; ledger[f.playerID].runsSaved += f.runsSaved;
+      ledger[f.playerID].runsSaved += f.runsSaved;
     }
     const captain = inn.bowlingTeamID === match.teamAID ? match.teamACaptainID : match.teamBCaptainID;
     // Every catch, held or dropped, credits the fielding side's captain automatically (10% of the wicket), for having a fielder there.
@@ -387,7 +412,42 @@ function impacts_(match, ratings, catchRate) {
     Object.entries(made).forEach(([id, r]) => { if (ledger[id] && r >= 50) ledger[id].battingOverReplacement += MILESTONE_BONUS_ * (r >= 100 ? 2 : 1); });
   });
   Object.values(ledger).forEach(i => { i.batting = i.battingVsAverage + i.battingOverReplacement; i.bowling = i.bowlingVsAverage + i.bowlingOverReplacement; });
-  return Object.values(ledger).map(i => Object.assign(i, { total: i.batting + i.bowling + i.fielding + i.captaincy })).sort((a, b) => b.total - a.total || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  Object.values(ledger).forEach(i => { i.total = i.batting + i.bowling + i.fielding + i.captaincy; });
+  const counts = consensusCounts_(match);
+  Object.values(ledger).forEach(i => { const x = counts[i.id] || {}; i.matchScore = i.total + Object.entries(CONSENSUS_).reduce((n, [k, w]) => n + w * (x[k] || 0), 0); });
+  return Object.values(ledger).sort((a, b) => b.total - a.total || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+// Match score: what picks Man of the Match (and Fighter of the Match). Impact says what a performance was worth; award
+// voters also weigh the visible numbers. So match score = impact + these credits (impact points per unit), learned from
+// the official Player of the Match in 585 IPL matches (2018–2026), with every season held out in turn while the others
+// set the weights: agreement rose from 71.1% (impact alone) to 73.7–74.4%. Death overs are the last quarter of the
+// innings, the top order the first four batters in. Some credits are corrections to impact rather than values of their
+// own: impact already lifts runs in low-scoring games and voters lift them less, so share of team runs comes out below
+// zero; impact already pays a late wicket less and voters discount it further. Win-probability added, finishing a chase,
+// maidens, dot balls and catches were tried and didn't help reliably. Match score is for awards only: ratings and career use impact.
+const CONSENSUS_ = { runs: 9.5, sixes: 3.24, fifty: 5.14, wickets: 14.74, economy: 6.77, stumpings: 6.23, deathWickets: -4.91, topOrderWickets: 2.94, shareOfTeamRuns: -7.21 };
+function consensusCounts_(match) {
+  const illegal = d => d.extra === 'wide' || d.extra === 'noBall', all = match.innings.flatMap(i => i.events);
+  const legalN = all.filter(e => !illegal(e.delivery)).length, runsAll = all.reduce((n, e) => n + e.delivery.batRuns + e.delivery.extraRuns + (e.delivery.noBallByes || 0), 0);
+  const matchEconomy = legalN ? runsAll * 6 / legalN : 0, deathFrom = Math.floor(0.75 * (match.oversLimit || 20));
+  const c = {}, get = id => c[id] || (c[id] = { runs: 0, sixes: 0, conceded: 0, legal: 0, wickets: 0, stumpings: 0, deathWickets: 0, topOrderWickets: 0, share: 0 });
+  match.innings.forEach(inn => {
+    const order = [], teamRuns = inn.events.reduce((n, e) => n + e.delivery.batRuns + e.delivery.extraRuns + (e.delivery.noBallByes || 0), 0);
+    let legal = 0;
+    inn.events.forEach(e => {
+      const d = e.delivery, isLegal = !illegal(d), over = Math.floor(legal / 6);
+      [e.strikerID, e.nonStrikerID].forEach(x => { if (x && !order.includes(x)) order.push(x); });
+      const s = get(e.strikerID), b = get(e.bowlerID);
+      s.runs += d.batRuns; if (d.batRuns === 6) s.sixes++; if (teamRuns) s.share += d.batRuns / teamRuns;
+      b.conceded += d.batRuns + (isLegal ? 0 : d.extraRuns); if (isLegal) b.legal++;
+      if (d.wicket && d.wicket !== 'runOut') { b.wickets++; if (over >= deathFrom) b.deathWickets++; const pos = order.indexOf(d.dismissedPlayerID) + 1; if (pos >= 1 && pos <= 4) b.topOrderWickets++; }
+      if (d.fielding && d.fielding.playerID && d.fielding.kind === 'stumping') get(d.fielding.playerID).stumpings++;
+      if (isLegal) legal++;
+    });
+  });
+  const out = {};
+  Object.entries(c).forEach(([id, x]) => { out[id] = { runs: x.runs / 10, sixes: x.sixes, fifty: x.runs >= 50 ? 1 : 0, wickets: x.wickets, economy: x.legal ? (matchEconomy - x.conceded * 6 / x.legal) * x.legal / 60 : 0, stumpings: x.stumpings, deathWickets: x.deathWickets, topOrderWickets: x.topOrderWickets, shareOfTeamRuns: x.share * 10 }; });
+  return out;
 }
 function totalRuns_(i) { return i.events.reduce((n, e) => n + e.delivery.batRuns + e.delivery.extraRuns + e.delivery.noBallByes, 0); }
 function explanation_(impact, match, names, ratings) {
