@@ -402,7 +402,7 @@ function impacts_(match, ratings, catchRate) {
   match.innings.forEach((inn, index) => (inn.retirements || []).filter(r => !r.hurt && ledger[r.playerID]).forEach(r => {
     const before = inn.events.slice(0, r.afterBallCount), legalBefore = before.filter(x => !['wide', 'noBall'].includes(x.delivery.extra)).length;
     const score = before.reduce((n, x) => n + x.delivery.batRuns + x.delivery.extraRuns + x.delivery.noBallByes, 0), down = before.filter(x => x.delivery.wicket).length;
-    ledger[r.playerID].battingVsAverage -= outCost(wicketValue * resource(legalBefore, 0), before.filter(x => x.strikerID === r.playerID && x.delivery.extra !== 'wide').length) * leverageAt(index, score, legalBefore, down); ledger[r.playerID].ballsFaced++; ledger[r.playerID].battingOpponent += 50;
+    ledger[r.playerID].battingVsAverage -= outCost(wicketValue * resource(legalBefore, 0), before.filter(x => x.strikerID === r.playerID && x.delivery.extra !== 'wide').length) * leverageAt(index, score, legalBefore, down); ledger[r.playerID].ballsFaced++;
   }));
   // Hauls and milestones (see HAUL_BONUS_): counted per innings.
   match.innings.forEach(inn => {
