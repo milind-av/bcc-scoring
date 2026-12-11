@@ -33,15 +33,33 @@ async function authenticate(env,key){
   if(typeof key!=='string'||key.length<20||key.length>200)fail_('Enter a valid access key.','UNAUTHORIZED');
   if(!env.OWNER_KEY_HASH)throw new Error('Set OWNER_KEY_HASH before connecting.');
   const digest=await hash(key);
-  if(constantEqual_(digest,env.OWNER_KEY_HASH))return {role:'owner'};
-  const found=await env.DB.prepare('SELECT role FROM access_keys WHERE hash = ? AND revoked = 0').bind(digest).first();
-  if(found)return {role:found.role};
+  if(constantEqual_(digest,env.OWNER_KEY_HASH))return {role:'owner',source:'owner'};
+  const found=await env.DB.prepare('SELECT id, role FROM access_keys WHERE hash = ? AND revoked = 0').bind(digest).first();
+  if(found)return {role:found.role,source:'key:'+found.id};
   const now=Date.now()/1000,member=await env.DB.prepare('SELECT m.id, m.email, m.role, s.expires_at AS expiresAt FROM google_sessions s JOIN google_members m ON m.id = s.member_id WHERE s.hash = ? AND s.expires_at > ? AND m.disabled = 0').bind(digest,now).first();
   if(!member)fail_('Access key or sign-in session is invalid, expired, or revoked.','UNAUTHORIZED');
   // Rolling session: using the app pushes the expiry back to a full SESSION_DAYS_ (written at most once a day per device).
   if(member.expiresAt-now<(SESSION_DAYS_-1)*86400)await env.DB.prepare('UPDATE google_sessions SET expires_at = ? WHERE hash = ?').bind(now+SESSION_DAYS_*86400,digest).run();
-  return {role:member.role,email:member.email,memberID:member.id,sessionHash:digest};
+  return {role:member.role,email:member.email,memberID:member.id,sessionHash:digest,source:'member:'+member.id};
 }
+// Device counts. The app checks in every 15 seconds while it is on screen; a device's last visit is written at most
+// once a minute, so "on now" means seen in the last ON_NOW_SECONDS_. Counting never delays or fails the request.
+const ON_NOW_SECONDS_=120,DEVICE_PATTERN_=/^[A-Za-z0-9_-]{16,64}$/;
+function noteDevice(env,ctx,auth,device){
+  if(!auth.source||typeof device!=='string'||!DEVICE_PATTERN_.test(device))return;
+  const now=Date.now()/1000,job=(async()=>{try{await env.DB.prepare('INSERT INTO device_visits (source,device,first_seen,last_seen) VALUES (?,?,?,?) ON CONFLICT(source,device) DO UPDATE SET last_seen = excluded.last_seen WHERE excluded.last_seen - device_visits.last_seen >= 60').bind(auth.source,device,now,now).run();}catch(e){}})();
+  if(ctx&&ctx.waitUntil)ctx.waitUntil(job);else return job;
+}
+async function forgetDevices(env,source){try{await env.DB.prepare('DELETE FROM device_visits WHERE source = ?').bind(source).run();}catch(e){}}
+// { by: { source: { devices, onNow, lastSeen } }, onNow, devices, since }, or null if the table isn't there yet.
+async function deviceUsage(env){
+  try{
+    const now=Date.now()/1000,{results}=await env.DB.prepare('SELECT source, COUNT(*) AS devices, SUM(last_seen > ?) AS onNow, MAX(last_seen) AS lastSeen, MIN(first_seen) AS since FROM device_visits GROUP BY source').bind(now-ON_NOW_SECONDS_).all();
+    const by=Object.fromEntries(results.map(r=>[r.source,{devices:r.devices,onNow:r.onNow||0,lastSeen:r.lastSeen}]));
+    return {by,onNow:results.reduce((n,r)=>n+(r.onNow||0),0),devices:results.reduce((n,r)=>n+r.devices,0),since:results.length?Math.min(...results.map(r=>r.since)):null};
+  }catch(e){return null;}
+}
+const usageOf=(usage,source)=>usage?(usage.by[source]||{devices:0,onNow:0,lastSeen:null}):{};
 function checkScorer(state,old){
   const safe=old.players.map(p=>({...p,phone:''}));
   if(JSON.stringify(state.players)!==JSON.stringify(safe)||JSON.stringify(state.teams)!==JSON.stringify(old.teams))fail_('Scorers cannot change players or teams.','FORBIDDEN');
@@ -60,6 +78,7 @@ export async function handleAPI(body,env,ctx){
   if(body.action==='deleteAccount'){
     if(!auth.memberID)fail_('Sign in with Google to delete your member account.','FORBIDDEN');
     await env.DB.batch([env.DB.prepare('DELETE FROM google_sessions WHERE member_id = ?').bind(auth.memberID),env.DB.prepare('DELETE FROM google_members WHERE id = ?').bind(auth.memberID)]);
+    await forgetDevices(env,'member:'+auth.memberID);
     return {ok:true};
   }
   if(body.action==='pushKey')return {ok:true,publicKey:env.VAPID_JWK?vapidPublicKey(env):null};
@@ -76,6 +95,7 @@ export async function handleAPI(body,env,ctx){
     await env.DB.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').bind(body.endpoint).run();
     return {ok:true};
   }
+  if(body.action==='state'||body.action==='save')await noteDevice(env,ctx,auth,body.device);
   if(body.action==='state')return {ok:true,state:forRole_(await readState(env.DB),role),role,accountEmail:auth.email||null};
   if(body.action==='save'){
     if(role==='player')fail_('Player keys cannot edit the club.','FORBIDDEN');
@@ -92,8 +112,8 @@ export async function handleAPI(body,env,ctx){
   }
   if(role!=='owner')fail_('Only the app owner can manage access keys.','FORBIDDEN');
   if(body.action==='members'){
-    const {results}=await env.DB.prepare('SELECT id, email, role, disabled, google_sub IS NOT NULL AS registered FROM google_members ORDER BY created_at').all();
-    return {ok:true,members:results.map(m=>({...m,disabled:Boolean(m.disabled),registered:Boolean(m.registered)}))};
+    const {results}=await env.DB.prepare('SELECT id, email, role, disabled, google_sub IS NOT NULL AS registered FROM google_members ORDER BY created_at').all(),usage=await deviceUsage(env);
+    return {ok:true,members:results.map(m=>({...m,disabled:Boolean(m.disabled),registered:Boolean(m.registered),...usageOf(usage,'member:'+m.id)}))};
   }
   if(body.action==='saveMember'){
     const email=typeof body.email==='string'?body.email.trim().toLowerCase():'';
@@ -107,15 +127,23 @@ export async function handleAPI(body,env,ctx){
   if(body.action==='removeMember'){
     const member=await env.DB.prepare('SELECT id, role FROM google_members WHERE id = ?').bind(body.memberID||'').first();
     if(!member||member.role==='owner')fail_('This member cannot be removed here.','FORBIDDEN');
-    await env.DB.batch([env.DB.prepare('DELETE FROM google_sessions WHERE member_id = ?').bind(member.id),env.DB.prepare('DELETE FROM google_members WHERE id = ?').bind(member.id)]);return {ok:true};
+    await env.DB.batch([env.DB.prepare('DELETE FROM google_sessions WHERE member_id = ?').bind(member.id),env.DB.prepare('DELETE FROM google_members WHERE id = ?').bind(member.id)]);
+    await forgetDevices(env,'member:'+member.id);return {ok:true};
   }
-  if(body.action==='keys'){const {results}=await env.DB.prepare('SELECT id, label, role, created_at AS createdAt FROM access_keys WHERE revoked = 0 ORDER BY created_at').all();return {ok:true,keys:results};}
+  if(body.action==='keys'){
+    const {results}=await env.DB.prepare('SELECT id, label, role, created_at AS createdAt FROM access_keys WHERE revoked = 0 ORDER BY created_at').all(),usage=await deviceUsage(env);
+    const devices=usage&&{onNow:usage.onNow,devices:usage.devices,since:usage.since,owner:usageOf(usage,'owner')};
+    return {ok:true,keys:results.map(k=>({...k,...usageOf(usage,'key:'+k.id)})),devices};
+  }
   if(body.action==='createKey'){
     if(!['admin','scorer','player'].includes(body.role)||typeof body.label!=='string'||!body.label.trim()||body.label.length>80)fail_('Enter a label and valid role.','INVALID');
     const count=await env.DB.prepare('SELECT COUNT(*) AS n FROM access_keys WHERE revoked = 0').first();if(count.n>=50)fail_('Revoke unused keys before creating more.','LIMIT');
     const key=secret();await env.DB.prepare('INSERT INTO access_keys (id,label,role,hash,created_at) VALUES (?,?,?,?,?)').bind(crypto.randomUUID(),body.label.trim(),body.role,await hash(key),Date.now()/1000).run();return {ok:true,key};
   }
-  if(body.action==='revokeKey'){const result=await env.DB.prepare('UPDATE access_keys SET revoked = 1 WHERE id = ?').bind(body.keyID||'').run();if(!result.meta.changes)fail_('Key not found.','NOT_FOUND');return {ok:true};}
+  if(body.action==='revokeKey'){
+    const result=await env.DB.prepare('UPDATE access_keys SET revoked = 1 WHERE id = ?').bind(body.keyID||'').run();if(!result.meta.changes)fail_('Key not found.','NOT_FOUND');
+    await forgetDevices(env,'key:'+body.keyID);return {ok:true};
+  }
   fail_('Unknown action.','INVALID');
 }
 export async function googleSignIn(body,env){

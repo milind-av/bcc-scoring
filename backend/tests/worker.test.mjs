@@ -49,3 +49,34 @@ test('Google sessions renew while used and expire only after 30 idle days',async
   env.DB.sql.prepare('UPDATE google_sessions SET expires_at = ?').run(now()-1);
   await assert.rejects(handleAPI({action:'state',key:member.key},env),/expired/);
 });
+test('device counts per key: on now, throttled writes, bad codes ignored, revocation forgets devices',async()=>{
+  const env=await environment();await writeState(env.DB,clone(fixture),0);
+  const guest=(await handleAPI({action:'createKey',key:env.key,label:'Club mates',role:'player'},env)).key,phoneA='a'.repeat(32),phoneB='b'.repeat(32);
+  const fresh=(await handleAPI({action:'keys',key:env.key},env));assert.equal(fresh.keys[0].devices,0);assert.equal(fresh.devices.onNow,0);
+  for(const device of [phoneA,phoneA,phoneB,'bad code',undefined])assert.equal((await handleAPI({action:'state',key:guest,device},env)).role,'player');
+  await handleAPI({action:'state',key:env.key,device:'c'.repeat(32)},env);
+  // A save attempt counts as a visit too, even when the player key is refused.
+  await assert.rejects(()=>handleAPI({action:'save',key:guest,device:'d'.repeat(32),state:{},expectedRevision:1},env),e=>e.bccCode==='FORBIDDEN');
+  let list=await handleAPI({action:'keys',key:env.key},env),k=list.keys.find(k=>k.label==='Club mates');
+  assert.equal(k.devices,3);assert.equal(k.onNow,3);assert.ok(k.lastSeen>Date.now()/1000-5);
+  assert.equal(list.devices.onNow,4);assert.equal(list.devices.devices,4);assert.equal(list.devices.owner.devices,1);
+  // Within a minute a repeat visit writes nothing; an old visit drops out of "on now" but still counts as a device.
+  env.DB.sql.prepare('UPDATE device_visits SET last_seen = last_seen - 30 WHERE device = ?').run(phoneA);
+  const before=env.DB.sql.prepare('SELECT last_seen FROM device_visits WHERE device = ?').get(phoneA).last_seen;
+  await handleAPI({action:'state',key:guest,device:phoneA},env);
+  assert.equal(env.DB.sql.prepare('SELECT last_seen FROM device_visits WHERE device = ?').get(phoneA).last_seen,before);
+  env.DB.sql.prepare('UPDATE device_visits SET last_seen = last_seen - 600 WHERE device = ?').run(phoneB);
+  list=await handleAPI({action:'keys',key:env.key},env);k=list.keys.find(k=>k.label==='Club mates');assert.equal(k.devices,3);assert.equal(k.onNow,2);
+  await handleAPI({action:'state',key:guest,device:phoneB},env);
+  list=await handleAPI({action:'keys',key:env.key},env);assert.equal(list.keys.find(k=>k.label==='Club mates').onNow,3);
+  // Only the owner sees counts; revoking the key deletes its device records.
+  await assert.rejects(()=>handleAPI({action:'keys',key:guest},env),e=>e.bccCode==='FORBIDDEN');
+  await handleAPI({action:'revokeKey',key:env.key,keyID:k.id},env);
+  assert.equal(env.DB.sql.prepare("SELECT COUNT(*) AS n FROM device_visits WHERE source LIKE 'key:%'").get().n,0);
+  assert.equal((await handleAPI({action:'keys',key:env.key},env)).devices.devices,1);
+});
+test('device counting never breaks sign-in when its table is missing',async()=>{
+  const env=await environment();await writeState(env.DB,clone(fixture),0);env.DB.sql.exec('DROP TABLE device_visits');
+  assert.equal((await handleAPI({action:'state',key:env.key,device:'a'.repeat(32)},env)).role,'owner');
+  const list=await handleAPI({action:'keys',key:env.key},env);assert.equal(list.ok,true);assert.equal(list.devices,null);
+});

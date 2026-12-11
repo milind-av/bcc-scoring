@@ -7,6 +7,14 @@
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clone = v => JSON.parse(JSON.stringify(v));
   const STORE = 'bcc.web.v1', KEYSTORE = 'bcc.web.key';
+  // A random code this browser makes for itself, so the owner can count devices per key. Nothing about the device is in it.
+  const DEVICE = (() => {
+    try {
+      let d = localStorage.getItem('bcc.web.device');
+      if (!/^[A-Za-z0-9_-]{16,64}$/.test(d || '')) { d = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('bcc.web.device', d); }
+      return d;
+    } catch (e) { return ''; }
+  })();
   const SPECIALTIES = ['Batter', 'Bowler', 'All-rounder', 'Wicketkeeper'];
   const GOOGLE_CLIENT_ID = (document.querySelector('meta[name="bcc-google-client-id"]') || {}).content || '';
   const LOGO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" aria-hidden="true"><g fill="#D5F478"><rect x="280" y="300" width="172" height="38" rx="19"/><rect x="476" y="300" width="172" height="38" rx="19"/><rect x="300" y="360" width="48" height="330" rx="24"/><rect x="440" y="360" width="48" height="330" rx="24"/><rect x="580" y="360" width="48" height="330" rx="24"/><rect x="230" y="724" width="564" height="32" rx="16"/></g><circle cx="722" cy="264" r="64" fill="#D5F478"/><path d="M692 209 Q670 264 708 323 M717 202 Q694 259 733 327" fill="none" stroke="#103C32" stroke-width="6" stroke-linecap="round"/></svg>';
@@ -15,7 +23,7 @@
   let S = { state: { revision: 0, players: [], teams: [], matches: [] }, role: 'player', email: null, pending: false, conflict: false };
   try { const saved = JSON.parse(localStorage.getItem(STORE) || 'null'); if (saved && saved.state) S = Object.assign(S, saved); } catch (e) { /* start fresh */ }
   let key = localStorage.getItem(KEYSTORE) || sessionStorage.getItem(KEYSTORE) || '';
-  const ui = { syncing: false, issue: null, lastSynced: null, generation: 0, season: null, form: {}, sheet: null, tab: {}, keys: null, members: null, newKey: null, busy: false, redo: {} };
+  const ui = { syncing: false, issue: null, lastSynced: null, generation: 0, season: null, form: {}, sheet: null, tab: {}, keys: null, members: null, devices: null, newKey: null, busy: false, redo: {} };
   function persist() {
     try { localStorage.setItem(STORE, JSON.stringify(S)); }
     catch (e) { toast('This browser could not save the club copy. Free some storage, or export a backup from Club.'); }
@@ -54,7 +62,7 @@
   // ---------- Server ----------
   async function call(action, extra) {
     let response;
-    try { response = await fetch('/api', { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', body: JSON.stringify(Object.assign({ action, key }, extra || {})) }); }
+    try { response = await fetch('/api', { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', body: JSON.stringify(Object.assign({ action, key, device: DEVICE }, extra || {})) }); }
     catch (e) { const err = new Error('You are offline. Changes stay saved in this browser and sync when you reconnect.'); err.code = 'OFFLINE'; throw err; }
     let body;
     try { body = await response.json(); } catch (e) { throw new Error('The server returned an unexpected response.'); }
@@ -933,22 +941,37 @@
     html += notifyCard();
     html += '<div class="card"><div class="eyebrow">Install on your phone</div><div class="tiny">iPhone: open this page in Safari → Share → <b>Add to Home Screen</b>. Android: browser menu → <b>Install app</b>. It opens full screen and keeps working offline; scores sync when you reconnect.</div></div>';
     if (S.role === 'owner') html += keysCard() + membersCard();
-    html += '<div class="card"><div class="eyebrow">Privacy</div><div class="tiny">Phone numbers are visible only to the owner and admins. Public score links show names and match stats only. This browser keeps a copy of the club data for offline scoring. Sign out on shared computers.</div></div>';
+    html += '<div class="card"><div class="eyebrow">Privacy</div><div class="tiny">Phone numbers are visible only to the owner and admins. Public score links show names and match stats only. This browser keeps a copy of the club data for offline scoring, and a random device code so the owner can see how many devices use each key (no location or device details). Sign out on shared computers.</div></div>';
     return html + CREDIT;
   }
+  // Device counts from the server: how many browsers have used a key or member sign-in, and how many have the app open.
+  function ago(t) {
+    const s = Date.now() / 1000 - t;
+    return s < 3600 ? Math.max(1, Math.round(s / 60)) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : new Date(t * 1000).toLocaleDateString();
+  }
+  function deviceText(u) {
+    if (u.devices === undefined) return '';
+    if (!u.devices) return ' · no devices yet';
+    return ' · ' + u.devices + ' device' + (u.devices === 1 ? '' : 's') + (u.onNow ? ' · <b>' + u.onNow + ' on now</b>' : ' · last used ' + ago(u.lastSeen));
+  }
+  function devicesSummary() {
+    const d = ui.devices;
+    if (!d || ui.keys === null) return '';
+    return '<div class="row between"><div><strong>' + d.onNow + ' device' + (d.onNow === 1 ? '' : 's') + ' on now</strong><div class="tiny">' + d.devices + ' device' + (d.devices === 1 ? '' : 's') + ' signed in' + (d.since ? ' since ' + new Date(d.since * 1000).toLocaleDateString() : '') + ', yours included. On now means the app was open in the last 2 minutes; each browser counts once per key.</div></div><button class="btn plain small" data-act="refresh-devices">↻ Refresh</button></div>';
+  }
   function keysCard() {
-    const list = ui.keys === null ? '<div class="tiny">Loading…</div>' : ui.keys.length ? '<div class="list">' + ui.keys.map(k => '<div class="item"><div class="grow"><strong>' + esc(k.label) + '</strong><span class="tiny">' + esc(k.role) + ' · created ' + new Date(k.createdAt * 1000).toLocaleDateString() + '</span></div><button class="btn danger small" data-act="revoke-key" data-id="' + esc(k.id) + '">Revoke</button></div>').join('') + '</div>' : '<div class="tiny">No member keys yet.</div>';
-    return '<div class="card"><div class="eyebrow">Access keys</div>' + (ui.newKey ? '<div class="alert"><b>Copy this key now.</b> It is shown only once. Send it privately.<code class="key">' + esc(ui.newKey) + '</code><button class="btn small" data-act="copy-key">Copy key</button></div>' : '') + list +
+    const list = ui.keys === null ? '<div class="tiny">Loading…</div>' : ui.keys.length ? '<div class="list">' + ui.keys.map(k => '<div class="item"><div class="grow"><strong>' + esc(k.label) + '</strong><span class="tiny">' + esc(k.role) + ' · created ' + new Date(k.createdAt * 1000).toLocaleDateString() + deviceText(k) + '</span></div><button class="btn danger small" data-act="revoke-key" data-id="' + esc(k.id) + '">Revoke</button></div>').join('') + '</div>' : '<div class="tiny">No member keys yet.</div>';
+    return '<div class="card"><div class="eyebrow">Access keys</div>' + devicesSummary() + (ui.newKey ? '<div class="alert"><b>Copy this key now.</b> It is shown only once. Send it privately.<code class="key">' + esc(ui.newKey) + '</code><button class="btn small" data-act="copy-key">Copy key</button></div>' : '') + list +
       '<form data-form id="key-create" class="grid2"><input type="text" name="keyLabel" maxlength="80" placeholder="Label, e.g. Raj (scorer)" value="' + esc(ui.form.keyLabel || '') + '"><select name="keyRole">' + ['scorer', 'player', 'admin'].map(r => '<option' + (ui.form.keyRole === r ? ' selected' : '') + '>' + r + '</option>').join('') + '</select><button class="btn small" type="submit" style="grid-column:1/-1">Create key</button></form></div>';
   }
   function membersCard() {
-    const list = ui.members === null ? '<div class="tiny">Loading…</div>' : ui.members.length ? '<div class="list">' + ui.members.map(m => '<div class="item"><div class="grow"><strong>' + esc(m.email) + '</strong><span class="tiny">' + esc(m.role) + (m.disabled ? ' · disabled' : '') + (m.registered ? ' · signed in before' : ' · invited') + '</span></div>' + (m.role === 'owner' ? '' : '<button class="btn plain small" data-act="toggle-member" data-email="' + esc(m.email) + '" data-role="' + esc(m.role) + '" data-disabled="' + (m.disabled ? 1 : 0) + '">' + (m.disabled ? 'Enable' : 'Disable') + '</button><button class="btn danger small" data-act="remove-member" data-id="' + esc(m.id) + '">Remove</button>') + '</div>').join('') + '</div>' : '<div class="tiny">No Google members yet.</div>';
+    const list = ui.members === null ? '<div class="tiny">Loading…</div>' : ui.members.length ? '<div class="list">' + ui.members.map(m => '<div class="item"><div class="grow"><strong>' + esc(m.email) + '</strong><span class="tiny">' + esc(m.role) + (m.disabled ? ' · disabled' : '') + (m.registered ? ' · signed in before' : ' · invited') + deviceText(m) + '</span></div>' + (m.role === 'owner' ? '' : '<button class="btn plain small" data-act="toggle-member" data-email="' + esc(m.email) + '" data-role="' + esc(m.role) + '" data-disabled="' + (m.disabled ? 1 : 0) + '">' + (m.disabled ? 'Enable' : 'Disable') + '</button><button class="btn danger small" data-act="remove-member" data-id="' + esc(m.id) + '">Remove</button>') + '</div>').join('') + '</div>' : '<div class="tiny">No Google members yet.</div>';
     return '<div class="card"><div class="eyebrow">Google members</div>' + list + '<form data-form id="member-create" class="grid2"><input type="text" inputmode="email" name="memberEmail" placeholder="name@gmail.com" value="' + esc(ui.form.memberEmail || '') + '"><select name="memberRole">' + ['player', 'scorer', 'admin'].map(r => '<option' + (ui.form.memberRole === r ? ' selected' : '') + '>' + r + '</option>').join('') + '</select><button class="btn small" type="submit" style="grid-column:1/-1">Approve member</button></form><div class="tiny">Approving an email again updates its role.</div></div>';
   }
   async function loadOwnerData() {
     if (S.role !== 'owner' || ui.busy || (ui.keys !== null && ui.members !== null)) return;
     ui.busy = true;
-    try { const [k, m] = await Promise.all([call('keys'), call('members')]); ui.keys = k.keys || []; ui.members = m.members || []; }
+    try { const [k, m] = await Promise.all([call('keys'), call('members')]); ui.keys = k.keys || []; ui.members = m.members || []; ui.devices = k.devices || null; }
     catch (e) { ui.keys = ui.keys || []; ui.members = ui.members || []; ui.issue = e.message; }
     ui.busy = false; if (route().name === 'club') render();
   }
@@ -1222,6 +1245,7 @@
   const actions = {
     'sync-status': () => { if (S.conflict || ui.expired || ui.issue) location.hash = '#/club'; else sync(); },
     'sync-now': () => { ui.issue = null; sync(); },
+    'refresh-devices': () => { ui.keys = ui.members = null; render(); },
     'push-on': () => pushOn(),
     'push-off': () => pushOff(),
     'push-test': () => pushTest(),

@@ -62,7 +62,7 @@ The scorer supports regular runs, extras, free hits, wickets, run outs, retired 
 
 End-of-over comparisons show both teams’ cumulative scores. Chase screens prominently show runs needed, balls remaining and required run rate. Delivery history is a score log, without a commentary feed.
 
-Career rating and recent form also start at **50**, with a career progression chart and match-by-match changes. Players begin at batting **50**, bowling **50**, fielding **50** out of 100. Completed matches update ratings using opposition-adjusted, evidence-weighted calculations. MVP explains batting, bowling, fielding and recorded captaincy decisions, including strike rate versus other batters. See [rating formulas](docs/RATINGS.md).
+Every rating (career, form, batting, bowling, fielding and captaincy) starts at **35** and builds up from there in whole numbers up to 99, with a career progression chart and match-by-match changes. Each completed match adds how far a player stood out in that match, plus a smaller part measured against their own average, so a good match never lowers a rating. MVP explains batting, bowling, fielding and recorded captaincy decisions, including strike rate versus other batters. See [rating formulas](docs/RATINGS.md).
 
 ## Privacy and access
 
@@ -74,7 +74,7 @@ Career rating and recent form also start at **50**, with a career progression ch
 | Player | View club scores, squads, profiles and ratings |
 | Public link holder | View one match’s scorecard, names and performance stats |
 
-Public responses explicitly exclude phone numbers, member emails, authentication data and private metadata. Admins can replace a public match token to revoke the old link. Keys and Google sessions are hashed on the server; device credentials use Keychain. Club data is stored locally in protected files for offline use. Read [privacy/data flow](docs/PRIVACY.md) before using real club data.
+Public responses explicitly exclude phone numbers, member emails, authentication data and private metadata. Admins can replace a public match token to revoke the old link. Keys and Google sessions are hashed on the server; device credentials use Keychain. Club data is stored locally in protected files for offline use. Read [privacy/data flow](docs/PRIVACY.md) before using real club data. Every table and field the app stores is listed in the [data schema](docs/SCHEMA.md).
 
 No paid SMS or WhatsApp OTP is enabled. Those delivery methods do not meet the requirement for an ongoing $0 login service. Google Sign-In and per-person keys are the implemented options.
 

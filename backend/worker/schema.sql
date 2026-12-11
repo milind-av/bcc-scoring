@@ -44,3 +44,13 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
   member TEXT,
   updated_at REAL NOT NULL
 );
+-- Devices per sign-in, so the owner can see how many devices use each key and how many have the app open now.
+-- device is a random code each browser makes for itself; no IP address or device details are kept.
+-- source is 'owner', 'key:<access key id>' or 'member:<Google member id>'.
+CREATE TABLE IF NOT EXISTS device_visits (
+  source TEXT NOT NULL,
+  device TEXT NOT NULL,
+  first_seen REAL NOT NULL,
+  last_seen REAL NOT NULL,
+  PRIMARY KEY (source, device)
+);

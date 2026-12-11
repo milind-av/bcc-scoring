@@ -12,7 +12,10 @@ This document describes the implementation, not a claim that a hosted deployment
 | Approved Google email and verified Google subject | Club membership and role authorization | Owner and the signed-in account |
 | Access-key hash | Verify an individual key | Backend only |
 | Session hash, member ID, expiry | Google sign-in session authorization | Backend only |
+| Random device code, which key or member sign-in it used, first and last visit time | Device counts per key and "on now" for the owner | Owner (counts only) |
 | Cached club state | Offline scoring/viewing | Protected files on that device |
+
+The web app makes the device code itself (random, stored in the browser); it holds nothing about the device or person. The server keeps no IP addresses. Revoking a key, removing a member or deleting a member account deletes their device records.
 
 No device location, contacts, Gmail contents, advertising ID or analytics event stream is collected by app code. The Google SDK handles Google sign-in and its own platform interactions; provider privacy terms still apply. No Google access/refresh/ID token is stored in the club database. The local Google SDK may maintain its own signed-in credential state; app sign-out clears it through the SDK.
 
