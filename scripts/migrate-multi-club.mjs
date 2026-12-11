@@ -103,11 +103,13 @@ CREATE INDEX idx_device_visits_club ON device_visits(club_id);
 
 function arg(name, fallback) { const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : fallback; }
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  // A failure prints its message only: the error itself can carry the club's data.
+  process.on('uncaughtException', e => { console.error('Stopped: ' + String(e.message).split('\n')[0]); process.exit(1); });
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), worker = path.join(root, 'backend/worker');
   const database = arg('database'), slug = arg('slug'), name = arg('name'), shortName = arg('short'), remote = process.argv.includes('--remote');
   if (!database || !slug || !name || !shortName) { console.error('Usage: node scripts/migrate-multi-club.mjs --database NAME --slug bcc --name "BCC" --short BCC [--remote]'); process.exit(1); }
   const env = Object.fromEntries(readFileSync(path.join(root, '.env'), 'utf8').split('\n').filter(l => /^[A-Z_]+=/.test(l)).map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim()]));
-  const wrangler = (...a) => execFileSync('npx', ['--yes', 'wrangler@4', 'd1', ...a, ...(remote ? ['--remote'] : ['--local'])], {cwd: worker, stdio: ['ignore', 'pipe', 'inherit']}).toString();
+  const wrangler = (...a) => execFileSync('npx', ['--yes', 'wrangler@4', 'd1', ...a, ...(remote ? ['--remote'] : ['--local'])], {cwd: worker, stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 1 << 30}).toString();
   mkdirSync(path.join(root, 'backups'), {recursive: true});
   const backup = path.join(root, 'backups', database + '-before-multi-club-' + new Date().toISOString().replace(/[:.]/g, '-') + '.sql');
   wrangler('export', database, '--output', backup);
