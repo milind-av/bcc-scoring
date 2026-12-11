@@ -292,18 +292,47 @@
         opts.map(([v, t]) => '<option value="' + esc(v) + '"' + (f[k] === v ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>').join('') +
       (filtered ? '<div class="filters-meta"><span class="tiny">' + count + ' of ' + matches().length + ' matches</span><button type="button" class="fchip clear" data-act="mf-clear">Clear filters</button></div>' : '') + '</div>';
   }
+  // ---------- Win chance ----------
+  // Pre-match chance from both squads' ratings (see preMatchChance_): ratings as they stood before the match for a finished
+  // one, today's ratings otherwise. It is worked out on every render from the squads as they are now, so it follows any squad
+  // change, on this device or synced from another, straight away.
+  const matchChance = m => preMatchChance_(m, ratingsBefore_(season(), m));
+  const squadChance = (aIDs, bIDs) => preMatchChance_({ teamAPlayers: aIDs, teamBPlayers: bIDs }, season().ratings);
+  // A two-sided bar in the teams' colours. Compact: short names on one line (match cards, squad pickers). Big: full names
+  // and large percentages (an upcoming match's header).
+  function chanceBar(aID, bID, p, opts) {
+    const o = opts || {}, a = Math.round(p * 100), b = 100 - a, ta = team(aID) || {}, tb = team(bID) || {};
+    const label = (t, id) => esc(o.big ? teamName(id) : (t.shortName || teamName(id)));
+    const seg = (t, pct) => '<i style="--team:#' + esc(t.color || '167D62') + ';flex:' + pct + '"></i>';
+    const bar = '<div class="chance-bar">' + seg(ta, a) + seg(tb, b) + '</div>';
+    const aria = ' role="img" aria-label="' + esc((o.title || 'Win chance') + ': ' + teamName(aID) + ' ' + a + '%, ' + teamName(bID) + ' ' + b + '%') + '"';
+    const head = o.title ? '<div class="chance-head"><span class="eyebrow">' + esc(o.title) + '</span>' + (o.note ? '<span class="tiny">' + esc(o.note) + '</span>' : '') + '</div>' : '';
+    if (o.big) return '<div class="chance big-chance"' + aria + '>' + head + '<div class="chance-nums"><span><b>' + a + '%</b>' + label(ta, aID) + '</span><span class="right"><b>' + b + '%</b>' + label(tb, bID) + '</span></div>' + bar + '</div>';
+    return '<div class="chance"' + aria + '>' + head + '<div class="chance-row"><span>' + label(ta, aID) + ' <b>' + a + '%</b></span>' + bar + '<span><b>' + b + '%</b> ' + label(tb, bID) + '</span></div></div>';
+  }
+  // The squad pickers (new match, edit squads): the chance with the ticked players, updated as each box is ticked.
+  function squadChanceCard() {
+    const f = ui.form, m = f.squadsFor ? match(f.squadsFor) : null, aID = m ? m.teamAID : f.teamA, bID = m ? m.teamBID : f.teamB;
+    if (!aID || !bID) return '';
+    const body = (f.squadA || []).length && (f.squadB || []).length ? chanceBar(aID, bID, squadChance(f.squadA, f.squadB), { title: 'Win chance with these squads' }) : '<div class="eyebrow">Win chance</div><div class="tiny">Tick players for both sides to see it.</div>';
+    const saved = m && (f.squadA.join() !== m.teamAPlayers.join() || f.squadB.join() !== m.teamBPlayers.join()) ? (() => { const p = Math.round(matchChance(m) * 100); return '<div class="tiny">Saved squads: ' + esc(teamName(m.teamAID)) + ' ' + p + '% · ' + esc(teamName(m.teamBID)) + ' ' + (100 - p) + '%</div>'; })() : '';
+    return body + saved;
+  }
+  const refreshSquadChance = () => { const el = $('squad-chance'); if (el) el.innerHTML = squadChanceCard(); };
   function matchCard(m) {
     const rows = [m.teamAID, m.teamBID].map(id => {
       const inn = m.innings.find(i => i.battingTeamID === id), t = team(id);
       return '<div class="row">' + badge(t, 38) + '<div class="grow"><strong>' + esc(teamName(id)) + '</strong></div>' + (inn ? '<strong>' + E.runs(inn) + '/' + E.wickets(inn) + '</strong><span class="tiny">&nbsp;' + E.overs(E.legalBalls(inn)) + ' ov</span>' : '') + '</div>';
     }).join('');
     const foot = m.status === 'completed' ? E.result(m, teamName) : m.status === 'live' && m.innings.length === 2 ? 'Need ' + E.runsRequired(m) + ' from ' + E.ballsRemaining(m) + ' balls' : m.tossNote;
-    return '<a class="card" href="#/m/' + esc(m.id) + '" style="text-decoration:none;color:inherit"><div class="row between"><div class="eyebrow">' + esc(new Date(m.date * 1000).toLocaleDateString()) + ' · ' + m.oversLimit + ' overs</div>' + pill(m.status) + '</div><h3>' + esc(m.title) + '</h3>' + rows + (foot ? '<div class="tiny">' + esc(foot) + '</div>' : '') + '</a>';
+    const chance = chanceBar(m.teamAID, m.teamBID, matchChance(m), { title: m.status === 'scheduled' ? 'Win chance' : 'Pre-match chance' });
+    return '<a class="card" href="#/m/' + esc(m.id) + '" style="text-decoration:none;color:inherit"><div class="row between"><div class="eyebrow">' + esc(new Date(m.date * 1000).toLocaleDateString()) + ' · ' + m.oversLimit + ' overs</div>' + pill(m.status) + '</div><h3>' + esc(m.title) + '</h3>' + rows + chance + (foot ? '<div class="tiny">' + esc(foot) + '</div>' : '') + '</a>';
   }
   function hero(m) {
     const inn = E.currentInnings(m);
     let body;
-    if (!inn) body = '<h2 style="color:#fff">' + esc(teamName(m.teamAID)) + '<br>vs ' + esc(teamName(m.teamBID)) + '</h2>';
+    if (!inn) body = '<h2 style="color:#fff">' + esc(teamName(m.teamAID)) + '<br>vs ' + esc(teamName(m.teamBID)) + '</h2>' +
+      chanceBar(m.teamAID, m.teamBID, matchChance(m), { big: true, title: 'Win chance', note: 'from both squads’ ratings · follows squad changes' });
     else {
       body = '<div style="font-weight:650">' + esc(teamName(inn.battingTeamID)) + '</div><div class="big">' + E.runs(inn) + '/' + E.wickets(inn) + '<small>' + E.overs(E.legalBalls(inn)) + ' / ' + m.oversLimit + ' ov</small></div>' +
         '<div class="metrics"><div class="metric"><span>RUN RATE</span><strong>' + fmt(E.runRate(inn), 2) + '</strong></div>' +
@@ -313,6 +342,7 @@
       if (m.status === 'live' && m.innings.length === 2) body += '<div class="need">Need ' + E.runsRequired(m) + ' from ' + E.ballsRemaining(m) + ' balls</div>';
       if (m.status === 'completed') body += '<div class="need">' + esc(E.result(m, teamName)) + '</div>';
       if (m.status === 'inningsBreak') body += '<div class="need">' + esc(teamName(E.otherTeam(m, inn.battingTeamID))) + ' need ' + (E.runs(inn) + 1) + ' to win</div>';
+      body += chanceBar(m.teamAID, m.teamBID, matchChance(m), { title: 'Pre-match chance' });
     }
     return '<div class="hero"><div class="row between"><div class="eyebrow">🏏 ' + m.oversLimit + '-over match</div>' + pill(m.status) + '</div>' + body + '</div>';
   }
@@ -497,6 +527,7 @@
       '<label class="field">Overs per innings<input type="number" name="overs" min="1" max="50" inputmode="numeric" value="' + esc(f.overs) + '"></label>' +
       '<div class="eyebrow">Teams</div><div class="grid2"><label class="field">Home<select name="teamA" data-rerender>' + opt(eligible, f.teamA, 'Select team') + '</select></label>' +
       '<label class="field">Away<select name="teamB" data-rerender>' + opt(eligible.filter(t => t.id !== f.teamA), f.teamB, 'Select team') + '</select></label></div></form>' +
+      (a && b ? '<div class="card sticky-chance" id="squad-chance">' + squadChanceCard() + '</div>' : '') +
       (a ? squadCard(a, 'squadA', 'captainA', b) : '') + (b ? squadCard(b, 'squadB', 'captainB', a) : '') +
       '<form class="card" data-form id="match-form-2"><div class="eyebrow">Toss</div><div class="grid2"><label class="field">Won by<select name="toss">' + opt([a, b].filter(Boolean), f.toss, 'Select team') + '</select></label>' +
       '<label class="field">Elected to<select name="decision"><option' + (f.decision === 'Bat' ? ' selected' : '') + '>Bat</option><option' + (f.decision === 'Bowl' ? ' selected' : '') + '>Bowl</option></select></label></div>' +
@@ -525,7 +556,7 @@
     return '<div class="card"><div class="eyebrow">' + esc(m.title) + '</div><div class="tiny">Tick who is playing for each side. A player ticked for one side is unavailable for the other, so untick them there first to move them across.' +
       (started ? ' The match has started: anyone who has already batted, bowled or fielded has to stay in their side.' : '') +
       ([m.teamACaptainID, m.teamBCaptainID].some(Boolean) ? ' Captains (' + esc([m.teamACaptainID, m.teamBCaptainID].filter(Boolean).map(name).join(' and ')) + ') stay in their sides.' : '') + '</div></div>' +
-      transferCard(m) + squadCard(a, 'squadA', null, b) + squadCard(b, 'squadB', null, a) +
+      transferCard(m) + '<div class="card sticky-chance" id="squad-chance">' + squadChanceCard() + '</div>' + squadCard(a, 'squadA', null, b) + squadCard(b, 'squadB', null, a) +
       '<button class="btn full" data-act="squads-save" data-id="' + esc(m.id) + '">Save squads</button><a class="btn plain full" href="#/m/' + esc(m.id) + '">Cancel</a>';
   }
   // Credited to the wrong person: move one player's whole record in this match to a squad-mate.
@@ -551,6 +582,7 @@
     if (count) count.textContent = f[list].length + ' selected';
     document.querySelectorAll('details.group').forEach(g => { const c = g.querySelector('[data-count]'); if (c) c.textContent = g.querySelectorAll('input:checked').length; });
     if (list === 'roster') return;
+    refreshSquadChance();
     const other = list === 'squadA' ? 'squadB' : 'squadA', t = team(list === 'squadA' ? f.teamA : f.teamB);
     const box = document.querySelector('input[data-list="' + other + '"][data-id="' + CSS.escape(id) + '"]');
     if (box) { box.disabled = checked; box.closest('label').classList.toggle('taken', checked); box.closest('label').querySelector('[data-tag]').textContent = checked ? 'in ' + (t ? t.shortName : 'other side') : ''; }
