@@ -85,7 +85,7 @@
   const loadingMatch = id => summaryOf(id) ? (fetchMatch(id), matchCard(summaryOf(id)) + '<div class="tiny">' + (navigator.onLine ? 'Loading the match…' : 'This match isn’t on this device yet. Connect to load it.') + '</div>') : empty('Match unavailable', 'It may have been removed.');
   // Ratings, career numbers and analysis come from the server (S.stats). A row a screen shows is asked for on the
   // next sync until it is up to date with the club's stats file; until then the screen shows what this device has.
-  const STATS0 = { ratings: {}, career: {}, impact: {}, awards: {}, held: 0, dropped: 0 };
+  const STATS0 = { ratings: {}, career: {}, impact: {}, awards: {} };
   const stats = () => (S.stats[''] && S.stats[''].d) || STATS0;
   function statRow(key) {
     const x = S.stats[key];
@@ -98,7 +98,7 @@
   function analysisOf(m) {
     const a = m.status === 'completed' && statRow('m:' + m.id);
     if (a) return a;
-    const impacts = impacts_(m, stats().ratings, catchRate_(stats()));
+    const impacts = impacts_(m, stats().ratings);
     return { impacts, before: null, awards: m.status === 'completed' ? E.awards(m, impacts) : [] };
   }
   const ratingsBefore = m => { const a = m.status === 'completed' && statRow('m:' + m.id); return a ? Object.assign({}, stats().ratings, a.before) : stats().ratings; };
@@ -648,10 +648,12 @@
     if (!inn) body = '<h2 style="color:#fff">' + esc(teamName(m.teamAID)) + '<br>vs ' + esc(teamName(m.teamBID)) + '</h2>' +
       chanceBar(m.teamAID, m.teamBID, matchChance(m), { label: 'Win chance' });
     else {
+      const dl = m.status === 'live' && BCCCharts.parNow(m);   // D/L par after the latest ball of the chase
       body = '<div style="font-weight:650">' + esc(teamName(inn.battingTeamID)) + '</div><div class="big">' + E.runs(inn) + '/' + E.wickets(inn) + '<small>' + E.overs(E.legalBalls(inn)) + ' / ' + m.oversLimit + ' ov</small></div>' +
         '<div class="metrics"><div class="metric"><span>RUN RATE</span><strong>' + fmt(E.runRate(inn), 2) + '</strong></div>' +
         (E.target(m) ? '<div class="metric"><span>TARGET</span><strong>' + E.target(m) + '</strong></div>' : '') +
         (m.status === 'live' && E.requiredRate(m) !== null ? '<div class="metric"><span>REQ. RATE</span><strong>' + fmt(E.requiredRate(m), 2) + '</strong></div>' : '') +
+        (dl ? '<div class="metric"><span>D/L PAR</span><strong>' + dl.par + ' <small>' + dl.gap + '</small></strong></div>' : '') +
         (E.freeHit(inn) && m.status === 'live' ? '<div class="metric"><span>NEXT BALL</span><strong style="color:var(--lime)">FREE HIT</strong></div>' : '') + '</div>';
       if (m.status === 'live' && m.innings.length === 2) body += '<div class="need">Need ' + E.runsRequired(m) + ' from ' + E.ballsRemaining(m) + ' balls</div>';
       if (m.status === 'completed') body += '<div class="need">' + esc(E.result(m, teamName)) + '</div>';

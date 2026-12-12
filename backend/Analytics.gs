@@ -6,7 +6,6 @@ function freshRatings_() { return { career: CAREER_START_, batting: CAREER_START
 // typical innings was 8 balls and a typical spell 15, so a typical innings and a typical spell count the same), a
 // fielding chance 6, and captaining a match 24 (like a full 4-over spell: the captain decides for the whole innings).
 const BAT_EVIDENCE_ = 1.8;
-const BRILLIANT_HELD_ = 0.35;   // how often a chance the scorer calls brilliant is held
 const CAPTAIN_EVIDENCE_ = 24;
 // Form: a quick-moving average of how each recent match went, on the same scale as the ratings (an ordinary match is 35,
 // the start): each match pulls it up to 30% of the way (less when the player did little) toward that match's level,
@@ -87,10 +86,7 @@ const setWeight_ = faced => SET_START_ + (1 - SET_START_) * Math.min(1, faced / 
 // before the first match and seasonMatch_ adds one match to it. The server keeps that state between saves, so a newly
 // finished match is added on its own; season_ replays everything at once.
 const seasonOrder_ = (a, b) => a.date - b.date || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-function seasonStart_(players) { return { ratings: Object.fromEntries((players || []).map(p => [p.id, freshRatings_()])), held: 0, dropped: 0 }; }
-// The club's catch rate so far: 80% to begin with, updated by catches held and dropped, capped at 85% because
-// imported matches record catches but not drops (so a held catch always counts for something).
-const catchRate_ = acc => Math.min(0.85, (acc.held + 8 * 0.8) / (acc.held + acc.dropped + 8));
+function seasonStart_(players) { return { ratings: Object.fromEntries((players || []).map(p => [p.id, freshRatings_()])) }; }
 function season_(state) {
   const acc = seasonStart_(state.players), matches = {};
   state.matches.filter(m => m.status === 'completed').sort(seasonOrder_).forEach(m => { matches[m.id] = seasonMatch_(acc, m); });
@@ -100,16 +96,16 @@ function season_(state) {
 // impact, and their ratings before and after it.
 function seasonMatch_(acc, m) {
   const ratings = acc.ratings;
-  const catchRate = catchRate_(acc);
-  const impacts = impacts_(m, ratings, catchRate), changes = [];
+  const impacts = impacts_(m, ratings), changes = [];
   // Career judges each match on its own terms ("standout"). An innings is compared with the batting impact of everyone in
   // the match, a spell with the bowling impact of everyone, each in units of that match's spread (someone who didn't bat
   // or bowl counts as 0 there): so four average overs are worth something, a short spell isn't judged against the big
   // totals of 4-over bowlers, and a standout spell counts the same as a standout innings in a 100-a-side game or a
   // 200-a-side one. A player gets nothing for a discipline he didn't do in that match. A below-average innings or spell
   // is shrunk by how short it was, balls ÷ (balls + CAREER_SHORT_BALLS_): one bad over is little evidence about a bowler
-  // (a fifth of its weight), a full 4-over spell about half. Fielding is measured in the spread of everyone's whole-match
-  // impact: fielding impacts are small and bunched, so against their own spread one catch would count like a standout innings.
+  // (a fifth of its weight), a full 4-over spell about half. Fielding counts as it is, in the spread of everyone's
+  // whole-match impact (fielding impacts are small and bunched, so against their own spread one catch would count like a
+  // standout innings): nothing recorded is 0, a catch or run out raises it, a drop or misfield lowers it.
   const meanOf = v => v.length ? v.reduce((n, x) => n + x, 0) / v.length : 0, spreadOf = v => { const m = meanOf(v); return Math.max(1, Math.sqrt(meanOf(v.map(x => (x - m) ** 2)))); };
   const standoutOf = (value, balls) => {
     const v = impacts.map(i => balls(i) > 0 ? value(i) : 0), mean = meanOf(v), spread = spreadOf(v);
@@ -119,9 +115,7 @@ function seasonMatch_(acc, m) {
   const typical = balls => { const v = impacts.map(balls).filter(b => b > 0); return v.length ? meanOf(v) : 1; };
   const typicalInnings = typical(i => i.ballsFaced), typicalSpell = typical(i => i.ballsBowled);
   const batZ = standoutOf(i => i.batting, i => i.ballsFaced), bowlZ = standoutOf(i => i.bowling, i => i.ballsBowled);
-  const fieldMean = meanOf(impacts.map(i => i.fielding)), fieldSpread = spreadOf(impacts.map(i => i.batting + i.bowling + i.fielding));
-  const fieldZ = i => (i.fielding - fieldMean) / fieldSpread;
-  impacts.forEach(i => { acc.held += i.catchesHeld; acc.dropped += i.drops; });
+  const fieldSpread = spreadOf(impacts.map(i => i.batting + i.bowling + i.fielding)), fieldZ = i => i.fielding / fieldSpread;
   impacts.forEach(i => {
     const before = Object.assign({}, ratings[i.id] || freshRatings_()), after = Object.assign({}, before, { matches: before.matches + 1 });
     // Captaincy counts only for the match's two captains. Their impact already weighs the result against the pre-match
@@ -248,10 +242,9 @@ function winCurve_(match, ratings) {
   }
   return out;
 }
-// catchRate: how often the club holds a catch (from season_); a taken catch is measured against it for the fielding rating.
-function impacts_(match, ratings, catchRate) {
-  ratings = ratings || {}; const held = catchRate === undefined ? 0.8 : catchRate;
-  const ledger = Object.fromEntries([...new Set(match.teamAPlayers.concat(match.teamBPlayers))].sort().map(id => [id, { id: id, batting: 0, bowling: 0, battingVsAverage: 0, bowlingVsAverage: 0, battingOverReplacement: 0, bowlingOverReplacement: 0, fielding: 0, captaincy: 0, captainOpportunities: 0, ballsFaced: 0, ballsBowled: 0, fieldingChances: 0, fieldingVsExpected: 0, catchesHeld: 0, runsSaved: 0, drops: 0, peerStrikeRate: null }]));
+function impacts_(match, ratings) {
+  ratings = ratings || {};
+  const ledger = Object.fromEntries([...new Set(match.teamAPlayers.concat(match.teamBPlayers))].sort().map(id => [id, { id: id, batting: 0, bowling: 0, battingVsAverage: 0, bowlingVsAverage: 0, battingOverReplacement: 0, bowlingOverReplacement: 0, fielding: 0, captaincy: 0, captainOpportunities: 0, ballsFaced: 0, ballsBowled: 0, fieldingChances: 0, runsSaved: 0, drops: 0, peerStrikeRate: null }]));
   // Version 3 (December 2026), calibrated on the club's first nine matches. Every skill is measured against what
   // was expected in this match, so none of them gains just by being used:
   //  - runs against this match's own scoring rate (blended towards a format par only while the sample is small);
@@ -350,17 +343,6 @@ function impacts_(match, ratings, catchRate) {
       if (f.kind === 'brilliantStop') fieldValue += 0.6;
       if (f.kind === 'stop') fieldValue += 0.2;
       if (f.kind === 'droppedCatch') { fieldValue -= v * 0.4; ledger[f.playerID].drops++; }
-      // For the fielding rating, a chance is judged against its expected outcome: most catches are held, so holding one
-      // earns a little (1 − catch rate of the gap between holding and dropping it) and a drop costs a lot (catch rate × the gap).
-      // Run outs count like a catch. Stops and misfields are runs saved or lost, so they count as they are.
-      const gap = v * 0.7, base = f.runsSaved - f.runsCost;
-      let vsExpected = base + ({ stop: 0.2, brilliantStop: 0.6 }[f.kind] || 0);
-      // A brilliant chance is one usually dropped (held about 35% of the time), so holding it is worth far more than par.
-      if (['catchTaken', 'stumping'].includes(f.kind)) { vsExpected += gap * (1 - held); ledger[f.playerID].catchesHeld++; }
-      if (f.kind === 'brilliantCatch') { vsExpected += gap * (1 - BRILLIANT_HELD_) + 2; ledger[f.playerID].catchesHeld++; }
-      if (f.kind === 'runOut') vsExpected += v * 0.85 * (1 - held);
-      if (f.kind === 'droppedCatch') vsExpected -= gap * held;
-      ledger[f.playerID].fieldingVsExpected += vsExpected * leverage;
       ledger[f.playerID].fielding += fieldValue * leverage; ledger[f.playerID].fieldingChances++;
       ledger[f.playerID].runsSaved += f.runsSaved;
     }

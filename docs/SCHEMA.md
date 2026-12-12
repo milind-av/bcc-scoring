@@ -325,7 +325,7 @@ The server replays the finished matches in date order and keeps the results in `
 | `batting`, `bowling`, `fielding`, `captaincy`, `total` | Impact in each part and in all, measured against this match's own par. |
 | `battingVsAverage`, `battingOverReplacement`, `bowlingVsAverage`, `bowlingOverReplacement` | The two pieces of batting and bowling impact. |
 | `matchScore` | Impact plus award credits. Picks Man of the Match and Fighter of the Match. |
-| `ballsFaced`, `ballsBowled`, `fieldingChances`, `catchesHeld`, `drops`, `runsSaved` | Counts behind the impact. |
+| `ballsFaced`, `ballsBowled`, `fieldingChances`, `drops`, `runsSaved` | Counts behind the impact. |
 | `battingStandout`, `bowlingStandout`, `fieldingStandout`, `captaincyStandout` | How far the player stood out in this match, each in units of the match's spread. |
 | `battingCredit`, `bowlingCredit` | The standout after the comparison with the player's own average. This is what the ratings add up. |
 

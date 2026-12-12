@@ -33,6 +33,33 @@ const BCCCharts = (() => {
     });
     return { pts, wickets, overs, legal, runs, wk };
   }
+  // Duckworth–Lewis Standard Edition, as in the ICC playing conditions: resources remaining, in % of a 50-over innings,
+  // with 0–30 overs left (rows; the club plays 20 to 25 overs, 30 at most) and 0–9 wickets lost (columns). Between whole
+  // overs it goes in proportion. A match of N overs measures against the resources at N overs left, so the table serves any
+  // length up to 30.
+  const DL = '0 0 0 0 0 0 0 0 0 0|3.6 3.6 3.6 3.6 3.6 3.5 3.5 3.4 3.2 2.5|7.2 7.1 7.1 7 7 6.8 6.6 6.2 5.5 3.7|10.6 10.5 10.4 10.3 10.2 9.9 9.5 8.7 7.2 4.2|13.9 13.8 13.7 13.5 13.2 12.7 12 10.7 8.4 4.5|17.2 17 16.8 16.5 16.1 15.4 14.3 12.5 9.4 4.6|20.3 20.1 19.8 19.4 18.8 17.8 16.4 13.9 10.1 4.6|23.4 23.1 22.7 22.2 21.4 20.1 18.2 15.2 10.5 4.7|26.4 26 25.5 24.8 23.8 22.3 19.9 16.2 10.9 4.7|29.3 28.9 28.2 27.4 26.1 24.2 21.4 17.1 11.2 4.7|32.1 31.6 30.8 29.8 28.3 26.1 22.8 17.9 11.4 4.7|34.9 34.2 33.4 32.1 30.4 27.8 24 18.5 11.5 4.7|37.6 36.8 35.8 34.3 32.3 29.4 25.1 19 11.6 4.7|40.2 39.3 38.1 36.5 34.2 30.8 26.1 19.5 11.7 4.7|42.7 41.7 40.4 38.5 35.9 32.2 27 19.9 11.8 4.7|45.2 44.1 42.6 40.5 37.6 33.5 27.8 20.2 11.8 4.7|47.6 46.3 44.7 42.3 39.1 34.7 28.5 20.5 11.8 4.7|49.9 48.5 46.7 44.1 40.6 35.8 29.2 20.7 11.9 4.7|52.2 50.7 48.6 45.9 42 36.8 29.8 20.9 11.9 4.7|54.4 52.8 50.5 47.5 43.4 37.7 30.3 21.1 11.9 4.7|56.6 54.8 52.4 49.1 44.6 38.6 30.8 21.2 11.9 4.7|58.7 56.7 54.1 50.6 45.8 39.4 31.2 21.3 11.9 4.7|60.7 58.6 55.8 52 47 40.2 31.6 21.4 11.9 4.7|62.7 60.4 57.4 53.4 48 40.9 32 21.5 11.9 4.7|64.6 62.2 59 54.7 49 41.6 32.3 21.6 11.9 4.7|66.5 63.9 60.5 56 50 42.2 32.6 21.6 11.9 4.7|68.3 65.6 62 57.2 50.9 42.8 32.8 21.7 11.9 4.7|70.1 67.2 63.4 58.4 51.8 43.3 33 21.7 11.9 4.7|71.8 68.8 64.8 59.5 52.6 43.8 33.2 21.8 11.9 4.7|73.5 70.3 66.1 60.5 53.4 44.2 33.4 21.8 11.9 4.7|75.1 71.8 67.3 61.6 54.1 44.7 33.6 21.8 11.9 4.7'.split('|').map(r => r.split(' ').map(Number));
+  const resources = (u, w) => { u = Math.max(0, u); const a = Math.floor(u); return w > 9 ? 0 : DL[a][w] + (u > a ? (DL[a + 1][w] - DL[a][w]) * (u - a) : 0); };
+  // D/L par through a chase: the score that would tie if play stopped there, first innings × resources used ÷ resources
+  // at the start (both sides having had the full overs). Each over's par is in .overs, as the whole runs that would tie.
+  function dlPar(inn, N, first) {
+    const full = resources(N, 0), pts = [[0, 0]], overs = [0];
+    let legal = 0, wk = 0;
+    inn.events.forEach(e => {
+      const d = e.delivery, isLegal = !['wide', 'noBall'].includes(d.extra);
+      if (d.wicket) wk++; if (isLegal) legal++;
+      const par = first * (1 - resources(N - legal / 6, wk) / full);
+      pts.push([legal / 6, par]); if (isLegal && legal % 6 === 0) overs[legal / 6] = Math.floor(par);
+    });
+    return { pts, overs };
+  }
+  const parGap = (runs, par) => runs === par ? 'level' : Math.abs(runs - par) + (runs > par ? ' ahead' : ' behind');
+  // For the live score: the par after the latest ball of a chase, and how far the chasing side is from it.
+  function parNow(m) {
+    const i = m.innings;
+    if (i.length !== 2 || !i[1].events.length || m.oversLimit >= DL.length) return null;
+    const p = dlPar(i[1], m.oversLimit, inningsTrace(i[0]).runs).pts, par = Math.floor(p[p.length - 1][1]);
+    return { par, gap: parGap(inningsTrace(i[1]).runs, par) };
+  }
   function wormCard(m) {
     const inns = m.innings.filter(i => i.events.length);
     if (!inns.length) return '';
@@ -47,14 +74,16 @@ const BCCCharts = (() => {
     const short = i => (ctx.team(i.battingTeamID) || {}).shortName || ctx.teamName(i.battingTeamID);
     // End labels only where they don't collide; the legend always names both lines.
     const ends = traces.map(t => ({ x: X(t.legal / 6), y: Y(t.runs) })), clash = ends.length === 2 && Math.abs(ends[0].y - ends[1].y) < 14 && Math.abs(ends[0].x - ends[1].x) < 50;
-    const lines = traces.map((t, k) => '<polyline class="s' + k + '" points="' + t.pts.map(p => f1(X(p[0])) + ',' + f1(Y(p[1]))).join(' ') + '"/>').join('');
+    const par = inns.length === 2 && N < DL.length ? dlPar(inns[1], N, traces[0].runs) : null;
+    const lines = traces.map((t, k) => '<polyline class="s' + k + '" points="' + t.pts.map(p => f1(X(p[0])) + ',' + f1(Y(p[1]))).join(' ') + '"/>').join('') +
+      (par ? '<polyline class="par" points="' + par.pts.map(p => f1(X(p[0])) + ',' + f1(Y(p[1]))).join(' ') + '"/>' : '');
     const dots = traces.map((t, k) => t.wickets.map(w => '<circle class="w s' + k + '" cx="' + f1(X(w.x)) + '" cy="' + f1(Y(w.y)) + '" r="4.5"><title>' + esc(ctx.name(w.id) + ' out · ' + w.score + ' (' + w.ball + ' ov)') + '</title></circle>').join('')).join('');
     const labels = clash ? '' : traces.map((t, k) => '<text class="end" x="' + f1(ends[k].x + 6) + '" y="' + f1(ends[k].y + 4) + '">' + esc(short(inns[k])) + ' ' + t.runs + '/' + t.wk + '</text>').join('');
     const vars = cols.map((c, k) => '--c' + k + ':' + c.light + ';--d' + k + ':' + c.dark).join(';');
-    const legend = inns.map((i, k) => '<span class="ckey"><i class="s' + k + '"></i>' + esc(ctx.teamName(i.battingTeamID)) + ' <b>' + traces[k].runs + '/' + traces[k].wk + '</b> <span class="tiny">(' + oversText(traces[k].legal) + ' ov)</span></span>').join('') + '<span class="ckey"><i class="dot"></i>wicket</span>';
-    const data = { N, inns: traces.map((t, k) => ({ name: short(inns[k]), live: m.status === 'live' && inns[k] === current(m), overs: t.overs, legal: t.legal, runs: t.runs, wk: t.wk, wickets: t.wickets.map(w => ({ over: w.over, who: ctx.name(w.id), score: w.score })) })) };
+    const legend = inns.map((i, k) => '<span class="ckey"><i class="s' + k + '"></i>' + esc(ctx.teamName(i.battingTeamID)) + ' <b>' + traces[k].runs + '/' + traces[k].wk + '</b> <span class="tiny">(' + oversText(traces[k].legal) + ' ov)</span></span>').join('') + '<span class="ckey"><i class="dot"></i>wicket</span>' + (par ? '<span class="ckey"><i class="par"></i>D/L par</span>' : '');
+    const data = { N, inns: traces.map((t, k) => ({ name: short(inns[k]), live: m.status === 'live' && inns[k] === current(m), overs: t.overs, legal: t.legal, runs: t.runs, wk: t.wk, wickets: t.wickets.map(w => ({ over: w.over, who: ctx.name(w.id), score: w.score })) })), par: par && par.overs };
     return '<div class="card worm" style="' + vars + '"><div class="eyebrow">Worm · runs by over</div><div class="clegend">' + legend + '</div>' +
-      '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Cumulative runs by over for each innings, with wickets marked" data-worm="' + esc(JSON.stringify(data)) + '" data-geo="' + [L, pw, N].join(',') + '">' + g + lines + dots + labels + '<line class="cross" x1="0" x2="0" y1="' + T + '" y2="' + (T + ph) + '" visibility="hidden"/></svg>' +
+      '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Cumulative runs by over for each innings, with wickets marked and the Duckworth–Lewis par for the chase" data-worm="' + esc(JSON.stringify(data)) + '" data-geo="' + [L, pw, N].join(',') + '">' + g + lines + dots + labels + '<line class="cross" x1="0" x2="0" y1="' + T + '" y2="' + (T + ph) + '" visibility="hidden"/></svg>' +
       '<div class="readout tiny" aria-live="polite">Tap or hover the chart for the score after any over.</div>' + overTable(m, inns, traces) + '</div>';
   }
   function overTable(m, inns, traces) {
@@ -239,8 +268,11 @@ const BCCCharts = (() => {
       const score = end ? end.runs + '/' + end.wk : t.runs + '/' + t.wk + (t.live ? ' (now)' : ' (final)'), out = t.wickets.filter(w => w.over === o).map(w => w.who);
       return t.name + ' ' + score + (out.length ? ' · out: ' + out.join(', ') : '');
     }).filter(Boolean);
+    // The chase against its D/L par at that over (the runs that would tie if play stopped there).
+    const p = data.par && data.par[o], chase = data.inns[1] && data.inns[1].overs[o];
+    if (p !== undefined && p !== null && chase) parts.push('D/L par ' + p + ' (' + parGap(chase.runs, p) + ')');
     readout.textContent = 'After over ' + o + ': ' + (parts.join(' — ') || 'not reached');
   }
-  return { view, career: careerCard, hover: wormHover };
+  return { view, career: careerCard, hover: wormHover, parNow };
 })();
 if (typeof module !== 'undefined') module.exports = BCCCharts;

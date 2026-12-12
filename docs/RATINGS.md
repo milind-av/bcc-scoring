@@ -80,6 +80,16 @@ A whole XI's average sits much closer to the start than individual strengths do,
 
 The match's win % chart starts from the pre-match chance. Team strength then fades as the match goes on: full weight at the first ball, half at the start of the chase, none at the end, so the score takes over. The captain's result credit uses the same pre-match chance.
 
+## D/L par (December 2026)
+
+In a chase, the live score (in the app and on the public score page) shows the Duckworth–Lewis par after every ball, with how far the chasing side is ahead or behind. The worm draws it as a dashed line, and its readout gives the par at each over. Par is the score that would tie if play stopped there:
+
+```
+par = floor(first innings × (1 − R(overs left, wickets lost) / R(match overs, 0)))
+```
+
+`R` is the resources-remaining table of the Standard Edition in the ICC playing conditions, going in proportion between whole overs. Measuring against `R(match overs, 0)` makes it right for any length: the table goes up to 30 overs, and matches longer than that show no par. Only dismissals count as wickets lost; retirements don't. It is for information only and never changes a result.
+
 ## Game-situation leverage (December 2026)
 
 Every ball's batting, bowling, fielding and captaincy impact is multiplied by a leverage that says how much one run could still change the result at that moment. It comes from a simple win-probability model:
@@ -106,15 +116,7 @@ Fielding credit is runs saved minus runs cost, plus:
 
 Apply game-situation leverage. These credits make up a player's fielding impact, which counts towards MVP and the overall rating.
 
-**The fielding rating judges each chance against its expected outcome (December 2026).** Most catches are held, so holding one is close to par, and dropping one is a real loss. For the rating only:
-
-- a catch or stumping counts as `(1 − catchRate) × 70% of the wicket value`;
-- a brilliant catch is a chance usually dropped (held about 35% of the time), so it counts as `65% × 70% of the wicket value + 2`, about four times a normal catch;
-- a run out counts as `(1 − catchRate) × 85% of the wicket value`;
-- a drop counts as `−catchRate × 70% of the wicket value`;
-- stops and misfields count as their runs saved or lost.
-
-`catchRate` is the club's record so far, starting from 80% held and updated with every catch held and dropped. It is capped at 85%, because imported CricHeroes matches record catches but never drops. Before this change every catch raised the fielding rating, so the rating could only go up. In the first nine club matches nobody's fielding was ever below 50.
+**The fielding rating counts only what was recorded (December 2026).** Each match's fielding impact goes into the rating as it is, in units of that match's spread (below). A fielder with nothing recorded gets 0 and their fielding rating stays where it was. A catch, stumping, run out or stop raises it, and a drop or misfield lowers it. Until then, each match's average fielding impact was subtracted first. In a match where others took catches, everyone with nothing recorded came out below average and their fielding rating fell, and even a recorded stop could count as negative. Before that, the rating judged each chance against the club's catch rate; that rule is gone.
 
 Runs saved/cost are estimates and never change the scoreboard. Do not add runs cost that were not actually conceded. A brilliant label is a scorer judgement, not an automatic fact. Unrecorded fielding means unknown; the model cannot penalize an event no one entered.
 
@@ -176,7 +178,7 @@ Because it is a running total, a rating moves the way the match went: a match be
 - A below-average innings or spell is shrunk by how short it was: `balls ÷ (balls + 24)`. A bad over counts a fifth, a full 4-over spell about half.
 - A good one is soft-capped at 2: `2 × tanh(z / 2)`. A blinder counts about as much as two very good games, so the top is reached by stacking good matches.
 - A player gets nothing, good or bad, for a discipline they didn't do in that match.
-- Fielding is measured against the spread of everyone's whole-match impact. Fielding impacts are small and bunched, so against their own spread one catch would count like a standout innings.
+- Fielding counts as it is, in units of the spread of everyone's whole-match impact: nothing recorded is 0, with no average subtracted. Fielding impacts are small and bunched, so against their own spread one catch would count like a standout innings.
 - A captain's standout is his captaincy impact in units of the same whole-match spread, soft-capped the same way.
 
 **2. Each innings and spell also counts against the player's own average.**

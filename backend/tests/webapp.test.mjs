@@ -317,8 +317,8 @@ test('bowling limit: a fifth of the overs each, the remainder as one extra over 
   over(t.m,'P8');const forged=clone(t.state),ev=forged.matches[0].innings[0].events;ev.slice(-6).forEach(e=>e.bowlerID='P6');
   assert.throws(()=>validateState_(forged),/bowling limit/);
 });
-test('bowling and fielding are judged against expectation, so neither only goes up',async()=>{
-  const {impacts_,season_}=await import('../worker/shared.mjs');
+test('bowling is judged against expectation, and fielding counts only what was recorded',async()=>{
+  const {impacts_,season_,seasonStart_}=await import('../worker/shared.mjs');
   // Across many 20-over matches, bowling impact nets to about zero per ball: wickets are paid against expectation
   // and the dot-ball bonus against how often dots came (before, bowlers gained on average every match).
   let bowl=0,balls=0,bowlRep=0,batRep=0;
@@ -340,15 +340,17 @@ test('bowling and fielding are judged against expectation, so neither only goes 
   assert.ok(Math.abs(bowl/balls)<0.08,'bowling per ball against the average '+(bowl/balls).toFixed(3));
   // Against a replacement player both skills gain, by similar margins, so neither is favoured.
   assert.ok(bowlRep>0&&batRep>0&&Math.abs(batRep-bowlRep)<0.25*(batRep+bowlRep)/2,'over replacement: batting '+batRep.toFixed(0)+' bowling '+bowlRep.toFixed(0));
-  // Fielding: a held catch lifts the rating a little, a drop lowers it more.
+  // Fielding: a held catch lifts the rating, a drop lowers it, and a fielder with nothing recorded stays where they were.
   const play=kind=>{
     const {state,m}=club(6,5),dot={batRuns:0};E.beginInnings(m,'P0','P1','P6');
     E.score(m,kind==='drop'?{batRuns:0,fielding:{playerID:'P9',kind:'droppedCatch',runsSaved:0,runsCost:0}}:{wicket:'caught',dismissedPlayerID:'P0',fielding:{playerID:'P9',kind:'catchTaken',runsSaved:0,runsCost:0}});
     E.endInnings(m);E.beginInnings(m,'P6','P7','P0');E.score(m,dot);E.endInnings(m);
-    return season_(state).ratings.P9.fielding-50;
+    const r=season_(state).ratings,start=seasonStart_([{id:'x'}]).ratings.x.fielding;
+    assert.equal(r.P8.fielding,start,'no chance recorded leaves fielding alone');
+    return r.P9.fielding-start;
   };
   const up=play('catch'),down=play('drop');
-  assert.ok(up>0&&down<0&&-down>2*up,'catch '+up.toFixed(2)+' drop '+down.toFixed(2));
+  assert.ok(up>0&&down<0,'catch '+up.toFixed(2)+' drop '+down.toFixed(2));
 });
 
 test('a catch credits the fielding captain automatically, and a brilliant catch counts for more',async()=>{

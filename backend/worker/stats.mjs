@@ -66,7 +66,7 @@ export async function computeStats(db, clubID) {
     }
   }
   Object.entries(history).forEach(([id, h]) => rows.push(['p:' + id, h]));
-  const file = round({ ratings: s.ratings, career: Object.fromEntries(Object.entries(s.career).map(([id, c]) => [id, engine.careerTotals(c)])), impact: s.impact, awards: s.awards, held: s.held, dropped: s.dropped });
+  const file = round({ ratings: s.ratings, career: Object.fromEntries(Object.entries(s.career).map(([id, c]) => [id, engine.careerTotals(c)])), impact: s.impact, awards: s.awards });
   const hash = ANALYTICS_VERSION + '.' + BCCSync.hash(JSON.stringify(file));
   rows.push(['', file, hash], ['#', s]);
   // A whole replay rewrites only what changed, and removes the rows it no longer makes (a match no longer finished).
