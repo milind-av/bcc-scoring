@@ -535,6 +535,11 @@ test('Top performers are only players with positive impact',()=>{
   const impacts=[{id:'P5',total:9,batting:9,bowling:0,fielding:0},{id:'P0',total:2,batting:2,bowling:0,fielding:0},{id:'P6',total:1,batting:1,bowling:0,fielding:0},{id:'P1',total:-3,batting:-3,bowling:0,fielding:0}];
   const top=E.awards(m,impacts).filter(a=>a.key==='top').map(a=>a.id);
   assert.ok(!top.includes('P1'),'a negative impact is never a top performance');
+  // Captaincy credit neither qualifies a player nor ranks them above someone who did more with bat, ball or in the field.
+  // (P6 never faced a ball: a fielding entry makes them eligible.)
+  const x=(id,batting,captaincy,fielding=0)=>({id,total:batting+captaincy+fielding,batting,bowling:0,fielding,captaincy}),tops=list=>E.awards(m,list).filter(a=>a.key==='top').map(a=>a.id);
+  assert.deepEqual(tops([x('P5',9,0),x('P0',4,0),x('P1',1,2),x('P6',1,0,0.5)]),['P6','P1'],'ranked without captaincy');
+  assert.deepEqual(tops([x('P5',9,0),x('P0',4,0),x('P1',1,0),x('P6',-1.5,2,0.5)]),['P1'],'captaincy alone is not a top performance');
 });
 test('the toss and the squads can be changed after a match is created; captains stay fixed',()=>{
   const {state,m}=club(6,5),nm=id=>id==='TA'?'Alpha':'Bravo';

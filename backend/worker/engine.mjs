@@ -408,8 +408,10 @@ const module = { exports: {} };
     const strikers = impacts.filter(x => sr(x.id).b >= 5).sort((a, b) => sr(b.id).sr - sr(a.id).sr || sr(b.id).r - sr(a.id).r);
     if (strikers.length) add('striker', strikers[0], 'Strike rate ' + Math.round(sr(strikers[0].id).sr) + ' (min 5 balls)');
     const taken = new Set(out.map(a => a.id));
-    // Up to four more, but only players who added something: a negative impact is not a top performance.
-    impacts.filter(x => !taken.has(x.id) && x.total > 0 && (faced(x.id) || bowled(x.id) || x.fielding)).slice(0, 4).forEach(x => add('top', x));
+    // Up to four more, by what they did with bat, ball and in the field: captaincy credit doesn't count here, and a
+    // negative is not a top performance.
+    const played = x => x.total - (x.captaincy || 0);
+    impacts.filter(x => !taken.has(x.id) && played(x) > 0 && (faced(x.id) || bowled(x.id) || x.fielding)).sort((a, b) => played(b) - played(a) || (a.id < b.id ? -1 : 1)).slice(0, 4).forEach(x => add('top', x));
     return out;
   }
   // Career numbers for one player across matches (any status; callers pick which matches count). careerAdd adds one
