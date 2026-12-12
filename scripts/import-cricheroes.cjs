@@ -6,6 +6,7 @@
 //
 //   node scripts/import-cricheroes.cjs "docs/Old Matches/match 1.json"          # dry run: summary + checks
 //   node scripts/import-cricheroes.cjs "docs/Old Matches/match 1.json" --save   # add it to the live club
+//   node scripts/import-cricheroes.cjs "docs/Old Matches/match 1.json" --save --update   # replace it after a config fix
 //
 // The config names the commentary files, teams, squads, batting orders, keepers, captains, CricHeroes →
 // club name fixes, and the scorecard figures to verify against. Credentials come from .env.
@@ -288,7 +289,7 @@ async function api(body) {
 
 if (require.main !== module) { module.exports = { pageLines, parseCommentary }; return; }
 (async () => {
-  const cfgPath = process.argv[2], save = process.argv.includes('--save');
+  const cfgPath = process.argv[2], save = process.argv.includes('--save'), update = process.argv.includes('--update');
   if (!cfgPath) { console.error('Usage: node scripts/import-cricheroes.cjs <match config.json> [--save]'); process.exit(2); }
   const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8')), live = await api({ action: 'state' });
   if (!live.state) throw new Error('Could not read the live club: ' + JSON.stringify(live));
@@ -297,11 +298,13 @@ if (require.main !== module) { module.exports = { pageLines, parseCommentary }; 
   (cfg.newPlayers || []).forEach(n => { if (!state.players.some(p => p.name.toLowerCase() === n.toLowerCase())) { state.players.push({ id: E.uuid(), name: n, phone: '', specialty: 'All-rounder', invitee: true }); console.log('  new invitee: ' + n); } });
   // "replaceMatch": the title of a match already set up in the app (squads picked the day before). The import
   // fills that match in, keeping its id, public link and name, instead of adding a second one.
-  const target = cfg.replaceMatch ? state.matches.find(x => x.title === cfg.replaceMatch && Math.abs(x.date - Date.parse(cfg.date) / 1000) < 2 * 86400) : null;
-  if (cfg.replaceMatch && !target) throw new Error('No match named "' + cfg.replaceMatch + '" around ' + cfg.date + ' to update.');
+  // --update replaces a match imported before (after a fix to its config), keeping its id, link and name.
+  const target = cfg.replaceMatch ? state.matches.find(x => x.title === cfg.replaceMatch && Math.abs(x.date - Date.parse(cfg.date) / 1000) < 2 * 86400)
+    : update ? state.matches.find(x => x.title === cfg.title && Math.abs(x.date - Date.parse(cfg.date) / 1000) < 86400) : null;
+  if ((cfg.replaceMatch || update) && !target) throw new Error('No match named "' + (cfg.replaceMatch || cfg.title) + '" around ' + cfg.date + ' to update.');
   const already = target ? target.status === 'completed' : state.matches.some(x => x.title === cfg.title && Math.abs(x.date - Date.parse(cfg.date) / 1000) < 86400);
-  if (already && save) { console.log('Already imported: ' + (target ? target.title : cfg.title)); return; }
-  if (already) console.log('(Already in the club: checking only.)');
+  if (already && save && !update) { console.log('Already imported: ' + (target ? target.title : cfg.title) + ' (add --update to replace it)'); return; }
+  if (already && !(save && update)) console.log('(Already in the club: checking only.)');
   const { m, notes, parsed } = buildMatch(cfg, state, path.dirname(cfgPath));
   if (target) { Object.assign(m, { id: target.id, shareToken: target.shareToken, title: target.title }); notes.push('updates the match already in the app: "' + target.title + '" (was ' + target.status + ')'); }
   const { problems, checks, notes: vnotes } = verify(cfg, m, state, parsed); notes.push(...vnotes);
