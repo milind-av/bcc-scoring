@@ -597,3 +597,29 @@ test('a player’s whole record in a match can be moved to a squad-mate, at any 
   assert.throws(()=>E.transferRecord(clone(m),'P6','P1'),/same side/);
   assert.throws(()=>E.transferRecord(clone(m),'P3','P4'),/Nothing has been recorded/);
 });
+test('inningsBreakdown matches individual engine helpers in one pass',()=>{
+  const {m}=club(6,2);E.beginInnings(m,'P0','P1','P6');
+  // Over 1: 4 (legal 1), wide(2 -> strike swaps to P1), nb+bye(2 -> free hit), 0 (legal 2, clears free hit), bowled P1 (legal 3), 1 (legal 4), 0 (legal 5), 0 (legal 6)
+  E.score(m,{batRuns:4});
+  E.score(m,{extra:'wide',extraRuns:2});
+  E.score(m,{extra:'noBall',extraRuns:1,noBallByes:2});
+  E.score(m,{batRuns:0});
+  E.score(m,{wicket:'bowled',dismissedPlayerID:'P1'});
+  E.selectBatter(m,'P2',true);
+  E.score(m,{batRuns:1});E.score(m,{batRuns:0});E.score(m,{batRuns:0});
+  // Over 2: P7 bowls a maiden (6 dots)
+  E.selectBowler(m,'P7');
+  for(let k=0;k<6;k++)E.score(m,{batRuns:0});
+  const inn=m.innings[0],bd=E.inningsBreakdown(inn);
+  assert.equal(bd.runs,E.runs(inn));
+  assert.equal(bd.wickets,E.wickets(inn));
+  assert.equal(bd.legalBalls,E.legalBalls(inn));
+  assert.equal(bd.extras.total,E.extras(inn));
+  assert.deepEqual(bd.extras,{total:5,wd:2,nb:1,b:2,lb:0});
+  assert.equal(bd.fow.length,1);assert.equal(bd.fow[0].runs,9);assert.equal(bd.fow[0].batterID,'P1');
+  assert.equal(bd.partnerships.length,2);assert.equal(bd.partnerships[0].runs,9);assert.equal(bd.partnerships[1].runs,1);
+  for(const b of bd.batters){const ref=E.batting(inn,b.id);assert.equal(b.runs,ref.runs);assert.equal(b.balls,ref.balls);assert.equal(b.fours,ref.fours);assert.equal(b.sixes,ref.sixes);}
+  for(const w of bd.bowlers){const ref=E.bowling(inn,w.id);assert.equal(w.balls,ref.balls);assert.equal(w.runs,ref.runs);assert.equal(w.wickets,ref.wickets);}
+  assert.equal(bd.bowlers.find(w=>w.id==='P7').maidens,1);
+  assert.equal(bd.bowlers.find(w=>w.id==='P6').maidens,0);
+});

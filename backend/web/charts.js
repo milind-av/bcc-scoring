@@ -3,7 +3,8 @@
  * { team(id) -> {name, shortName, color}, teamName(id), name(playerID), winCurve(match) }. */
 const BCCCharts = (() => {
   let ctx;
-  const esc = v => String(v === undefined || v === null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  const esc = v => String(v === undefined || v === null ? '' : v).replace(/[&<>"']/g, c => ESC_MAP[c]);
   const fmt = (n, d) => Number.isFinite(n) ? n.toFixed(d) : '–';
   const oversText = legal => Math.floor(legal / 6) + '.' + legal % 6;
   const otherTeam = (m, id) => id === m.teamAID ? m.teamBID : m.teamAID;
@@ -233,26 +234,40 @@ const BCCCharts = (() => {
       '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(o.label + ' rating after each of ' + n + ' matches: now ' + r0(now) + ', started at ' + r0(start)) + '" data-chart="' + esc(JSON.stringify(data)) + '" data-geo="' + [L, pw, Math.max(N, 1)].join(',') + '">' + g + line + dots + labels + '<line class="cross" x1="0" x2="0" y1="' + T + '" y2="' + (T + ph) + '" visibility="hidden"/></svg>' +
       '<div class="readout tiny" aria-live="polite">Tap or hover a match to see how it changed the rating.</div>' + table + '</div>';
   }
-  // Worm readout: the score after the over under the pointer, and who fell in it.
+  // Worm & chart hover readout with WeakMap-cached parsed datasets (avoids JSON.parse on every pointermove pixel).
+  const hoverCache = new WeakMap();
+  function getHoverMeta(svg) {
+    let m = hoverCache.get(svg);
+    if (!m) {
+      const [L, pw, N] = svg.dataset.geo.split(',').map(Number);
+      m = { data: JSON.parse(svg.dataset.worm || svg.dataset.chart), L, pw, N, cross: svg.querySelector('.cross'), readout: svg.parentNode.querySelector('.readout'), lastKey: null };
+      hoverCache.set(svg, m);
+    }
+    return m;
+  }
   function wormHover(e) {
     const svg = e.target.closest && e.target.closest('svg[data-worm],svg[data-chart]');
     if (!svg) return;
-    const data = JSON.parse(svg.dataset.worm || svg.dataset.chart), [L, pw, N] = svg.dataset.geo.split(',').map(Number), box = svg.getBoundingClientRect(), vx = (e.clientX - box.left) / box.width * 340;
-    const cross = svg.querySelector('.cross'), readout = svg.parentNode.querySelector('.readout'), at = x => { cross.setAttribute('x1', L + x / N * pw); cross.setAttribute('x2', L + x / N * pw); cross.setAttribute('visibility', 'visible'); };
+    const meta = getHoverMeta(svg), { data, L, pw, N, cross, readout } = meta;
+    const box = svg.getBoundingClientRect(), vx = (e.clientX - box.left) / box.width * 340;
+    const at = x => { const px = L + x / N * pw; cross.setAttribute('x1', px); cross.setAttribute('x2', px); cross.setAttribute('visibility', 'visible'); };
     if (data.kind === 'career') {
-      const k = Math.max(0, Math.min(data.pts.length, Math.round((vx - L) / pw * N))); at(k);
+      const k = Math.max(0, Math.min(data.pts.length, Math.round((vx - L) / pw * N)));
+      if (meta.lastKey === k) return; meta.lastKey = k; at(k);
       if (!k) { readout.textContent = 'Start: every player begins at ' + Math.round(data.start) + '.'; return; }
       const p = data.pts[k - 1], d = p.after - p.before;
       readout.textContent = p.day + ' · ' + p.match + ' · ' + p.res + ' — ' + data.label + ' ' + Math.round(p.before) + ' → ' + Math.round(p.after) + ' (' + (d >= 0 ? '+' : '−') + Math.abs(d).toFixed(1) + ') · impact ' + p.impact.toFixed(1) + (p.line ? ' · ' + p.line : '');
       return;
     }
     if (data.kind === 'manhattan') {
-      const i = Math.max(0, Math.min(N - 1, Math.floor((vx - L) / pw * N))); at(i + 0.5);
+      const i = Math.max(0, Math.min(N - 1, Math.floor((vx - L) / pw * N)));
+      if (meta.lastKey === i) return; meta.lastKey = i; at(i + 0.5);
       readout.textContent = 'Over ' + (i + 1) + ': ' + data.inns.map(t => { const v = t.overs[i]; return t.name + ' ' + (v ? v.runs + (v.wk ? ' (' + v.wk + ' wkt' + (v.wk > 1 ? 's' : '') + ')' : '') : '–'); }).join(' · ');
       return;
     }
     if (data.kind === 'win') {
-      const x = Math.max(1, Math.min(N, Math.round((vx - L) / pw * N))), lastX = data.overs.length - 1; at(x);
+      const x = Math.max(1, Math.min(N, Math.round((vx - L) / pw * N))), lastX = data.overs.length - 1;
+      if (meta.lastKey === x) return; meta.lastKey = x; at(x);
       if (x > lastX && !data.done) { readout.textContent = 'Not bowled yet'; return; }
       const c = data.overs[Math.min(x, lastX)] || data.overs.slice(0, x + 1).filter(Boolean).pop();
       if (!c) { readout.textContent = 'Not bowled yet'; return; }
@@ -261,14 +276,14 @@ const BCCCharts = (() => {
       readout.textContent = label + ' (' + c.score + '): ' + data.first + ' ' + Math.round(c.p * 100) + '% · ' + data.chaser + ' ' + Math.round((1 - c.p) * 100) + '%';
       return;
     }
-    const o = Math.max(1, Math.min(N, Math.round((vx - L) / pw * N))); at(o);
+    const o = Math.max(1, Math.min(N, Math.round((vx - L) / pw * N)));
+    if (meta.lastKey === o) return; meta.lastKey = o; at(o);
     const parts = data.inns.map(t => {
       const end = t.overs[o], done = !end && Math.ceil(t.legal / 6) <= o;
       if (!end && (!done || (t.live && Math.ceil(t.legal / 6) < o))) return '';
       const score = end ? end.runs + '/' + end.wk : t.runs + '/' + t.wk + (t.live ? ' (now)' : ' (final)'), out = t.wickets.filter(w => w.over === o).map(w => w.who);
       return t.name + ' ' + score + (out.length ? ' · out: ' + out.join(', ') : '');
     }).filter(Boolean);
-    // The chase against its D/L par at that over (the runs that would tie if play stopped there).
     const p = data.par && data.par[o], chase = data.inns[1] && data.inns[1].overs[o];
     if (p !== undefined && p !== null && chase) parts.push('D/L par ' + p + ' (' + parGap(chase.runs, p) + ')');
     readout.textContent = 'After over ' + o + ': ' + (parts.join(' — ') || 'not reached');

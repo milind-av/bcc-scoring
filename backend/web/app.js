@@ -5,11 +5,45 @@
   'use strict';
   const E = BCCEngine;
   const $ = id => document.getElementById(id);
-  const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const clone = v => JSON.parse(JSON.stringify(v));
+  const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ESC_MAP[c]);
+  const clone = v => typeof structuredClone === 'function' ? structuredClone(v) : JSON.parse(JSON.stringify(v));
   // Storage names predate the multi-club app; they stay so nobody is signed out by the upgrade.
-  const STORE = 'bcc.web.v1', KEYSTORE = 'bcc.web.key', LASTCLUB = 'bcc.web.club';
+  const STORE = 'bcc.web.v1', KEYSTORE = 'bcc.web.key', LASTCLUB = 'bcc.web.club', THEME_KEY = 'crease.theme';
   const APP_NAME = 'Crease';
+  function getTheme() { try { return localStorage.getItem(THEME_KEY) || 'auto'; } catch (e) { return 'auto'; } }
+  function applyTheme(mode) {
+    const m = mode || getTheme();
+    if (m === 'light' || m === 'dark') document.documentElement.dataset.theme = m;
+    else delete document.documentElement.dataset.theme;
+    try { localStorage.setItem(THEME_KEY, m); } catch (e) {}
+  }
+  applyTheme();
+  // Crisp inline SVG icon set (no inconsistent platform emojis in UI chrome).
+  const ICONS = {
+    matches: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9h4m-4 4h6m2-4h2m-2 4h2"/>',
+    players: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    teams: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+    club: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    back: '<path d="M15 18l-6-6 6-6"/>',
+    chev: '<path d="M9 18l6-6-6-6"/>',
+    filter: '<path d="M3 6h18M7 12h10M10 18h4"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/>',
+    share: '<path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/>',
+    swap: '<path d="M16 3l4 4-4 4"/><path d="M20 7H4"/><path d="M8 21l-4-4 4-4"/><path d="M4 17h16"/>',
+    undo: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>',
+    redo: '<path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13"/>',
+    more: '<circle cx="5" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="19" cy="12" r="1.5" fill="currentColor"/>',
+    edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/>',
+    trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/>',
+    map: '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 1 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
+    bell: '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
+    refresh: '<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>',
+    lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    play: '<polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/>'
+  };
+  const ic = (name, cls) => '<svg class="ic' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[name] || '') + '</svg>';
   // A random code this browser makes for itself, so the owner can count devices per key. Nothing about the device is in it.
   const DEVICE = (() => {
     try {
@@ -74,11 +108,16 @@
   const canManage = () => S.role === 'owner' || S.role === 'admin';
   const canScore = () => S.role !== 'player';
   const players = () => S.state.players, teams = () => S.state.teams, matches = () => S.state.matches;
-  const player = id => players().find(p => p.id === id);
-  const team = id => teams().find(t => t.id === id);
+  // Auto-invalidated O(1) lookup maps keyed by array reference, avoiding repeated O(N) scans during renders.
+  const idxCache = { pArr: null, pMap: new Map(), tArr: null, tMap: new Map(), mArr: null, mMap: new Map() };
+  function playerMap() { const a = players(); if (idxCache.pArr !== a) { idxCache.pArr = a; idxCache.pMap = new Map(a.map(x => [x.id, x])); } return idxCache.pMap; }
+  function teamMap() { const a = teams(); if (idxCache.tArr !== a) { idxCache.tArr = a; idxCache.tMap = new Map(a.map(x => [x.id, x])); } return idxCache.tMap; }
+  function summaryMap() { const a = matches(); if (idxCache.mArr !== a) { idxCache.mArr = a; idxCache.mMap = new Map(a.map(x => [x.id, x])); } return idxCache.mMap; }
+  const player = id => playerMap().get(id);
+  const team = id => teamMap().get(id);
   const name = id => (player(id) || {}).name || 'Select player';
   const teamName = id => (team(id) || {}).name || 'Team';
-  const summaryOf = id => matches().find(m => m.id === id);
+  const summaryOf = id => summaryMap().get(id);
   const match = id => S.full[id] || null;
   // Opening a match that isn't here fetches it whole on the next sync.
   function fetchMatch(id) { if (!S.want.some(w => w.k === 'm' && w.id === id)) { S.want.push({ k: 'm', id }); sync(); } }
@@ -405,12 +444,12 @@
 
   // ---------- Rendering ----------
   function syncLabel() {
-    if (ui.syncing) return ['Syncing…', ''];
-    if (S.conflict) return ['Sync conflict · action needed', 'bad'];
-    if (ui.expired) return ['Sign in again', 'bad'];
-    if (S.pending) return ['Saved here · awaiting sync', 'warn'];
-    if (ui.issue) return ['Unable to refresh', 'warn'];
-    return ['Live · Cloudflare', ''];
+    if (ui.syncing) return ['Syncing', 'busy'];
+    if (S.conflict) return ['Conflict', 'bad'];
+    if (ui.expired) return ['Sign in', 'bad'];
+    if (S.pending) return ['Offline · saved', 'warn'];
+    if (ui.issue) return ['Sync issue', 'warn'];
+    return ['Synced', 'quiet'];
   }
   function renderTop() {
     const r = route(), choosing = key && (!S.club || r.name === 'clubs'), nested = key && (['m', 'p', 'new', 'edit-player', 'edit-team', 'squads'].includes(r.name) || (choosing && S.club));
@@ -420,15 +459,21 @@
     if (r.name === 'p' && player(r.id)) title = player(r.id).name;
     const back = choosing ? '#/club' : { m: '#/', new: '#/', squads: '#/m/' + r.id, p: '#/players', 'edit-player': r.id ? '#/p/' + r.id : '#/players', 'edit-team': '#/teams' }[r.name];
     const [label, tone] = syncLabel();
-    $('top').innerHTML = (nested ? '<a class="back" href="' + back + '">‹ Back</a>' : '<div class="logo">' + LOGO + '</div>') +
-      '<h1>' + esc(key ? title : APP_NAME) + '</h1>' +
-      (key && !choosing ? '<button class="sync ' + tone + '" data-act="sync-status"><i></i>' + esc(label) + '</button>' : '');
+    let cta = '';
+    if (key && S.club && !choosing && canManage()) {
+      if (r.name === 'matches' && teams().filter(t => t.playerIDs.length >= 2).length >= 2) cta = '<a class="top-act" href="#/new">' + ic('plus') + 'New</a>';
+      else if (r.name === 'players') cta = '<a class="top-act" href="#/edit-player">' + ic('plus') + 'Add</a>';
+      else if (r.name === 'teams') cta = '<a class="top-act" href="#/edit-team">' + ic('plus') + 'Team</a>';
+    }
+    $('top').innerHTML = (nested ? '<a class="back" href="' + back + '">' + ic('back') + 'Back</a>' : '<div class="logo">' + LOGO + '</div>') +
+      '<h1>' + esc(key ? title : APP_NAME) + '</h1>' + cta +
+      (key && !choosing ? '<button class="sync ' + tone + '" data-act="sync-status" title="' + esc(label) + '" aria-label="Sync status: ' + esc(label) + '"><i></i><span>' + esc(label) + '</span></button>' : '');
   }
   function renderTabs() {
-    const r = route().name, on = { matches: 'matches', m: 'matches', new: 'matches', players: 'players', p: 'players', 'edit-player': 'players', teams: 'teams', 'edit-team': 'teams', club: 'club' }[r];
+    const r = route().name, on = { matches: 'matches', m: 'matches', new: 'matches', squads: 'matches', players: 'players', p: 'players', 'edit-player': 'players', teams: 'teams', 'edit-team': 'teams', club: 'club' }[r];
     $('tabs').hidden = !key || !S.club || r === 'clubs';
-    $('tabs').innerHTML = [['matches', '#/', '🏏', 'Matches'], ['players', '#/players', '👤', 'Players'], ['teams', '#/teams', '🛡️', 'Teams'], ['club', '#/club', '⚙️', 'Club']]
-      .map(([k, href, icon, text]) => '<a href="' + href + '" class="' + (on === k ? 'on' : '') + '"><b>' + icon + '</b>' + text + '</a>').join('');
+    $('tabs').innerHTML = '<div class="tabs-in">' + [['matches', '#/', 'matches', 'Matches'], ['players', '#/players', 'players', 'Players'], ['teams', '#/teams', 'teams', 'Teams'], ['club', '#/club', 'club', 'Club']]
+      .map(([k, href, icon, text]) => '<a href="' + href + '" class="' + (on === k ? 'on' : '') + '">' + ic(icon) + '<span>' + text + '</span></a>').join('') + '</div>';
   }
   function render() {
     renderTop(); renderTabs();
@@ -454,13 +499,14 @@
   // ---------- Sign in ----------
   const CREDIT = '<div class="credit">A project by Milind Patel</div>';
   function signInView() {
-    return '<div class="hero"><div class="row"><div class="logo" style="width:52px;height:52px">' + LOGO + '</div><div><div class="eyebrow">Club cricket scoring</div><h2 style="color:#fff">' + APP_NAME + '</h2></div></div>' +
-      '<div class="small" style="color:var(--soft-ink)">Score live matches ball by ball, rate every player, and share live scorecards, for your club, free from any browser.</div></div>' +
-      (GOOGLE_CLIENT_ID ? '<div class="card"><div class="eyebrow">Sign in</div><div id="google-button" style="min-height:44px"></div><div class="tiny">Sign in with Google to open your club, or to start a new one.</div></div>' : '') +
-      '<form class="card" data-form id="key-form"><div class="eyebrow">Access key</div><label class="field">Personal access key<input type="password" name="key" autocomplete="current-password" required minlength="20" placeholder="Paste the key from your club owner"></label>' +
-      '<label class="check"><input type="checkbox" name="remember" checked> Keep me signed in on this device</label>' +
-      '<button class="btn full" type="submit">Connect to club</button><div class="tiny">The key is sent only to the ' + APP_NAME + ' server over HTTPS. Do not use “Keep me signed in” on a shared computer.</div></form>' +
-      '<div class="tiny" style="text-align:center">Spectators don’t need to sign in. Open the match link the club shares.</div>' + CREDIT;
+    return '<div class="hero"><div class="row"><div class="logo" style="width:48px;height:48px">' + LOGO + '</div><div><div class="eyebrow">Club cricket scoring</div><h2 style="color:#fff">' + APP_NAME + '</h2></div></div>' +
+      '<div class="small" style="color:var(--soft-ink)">Ball-by-ball scoring, live scorecards, and explainable player ratings.</div></div>' +
+      '<div class="card">' +
+      (GOOGLE_CLIENT_ID ? '<div class="eyebrow">Sign in</div><div id="google-button" style="min-height:44px"></div><div class="divider">or use an access key</div>' : '<div class="eyebrow">Sign in with access key</div>') +
+      '<form data-form id="key-form" style="display:grid;gap:12px"><label class="field">Personal access key<input type="password" name="key" autocomplete="current-password" required minlength="20" placeholder="Paste the key from your club owner"></label>' +
+      '<label class="check"><input type="checkbox" name="remember" checked> Keep me signed in</label>' +
+      '<button class="btn full" type="submit">Connect to club</button></form></div>' +
+      '<div class="tiny" style="text-align:center">Spectators don’t need an account — open the live score link shared by your club.</div>' + CREDIT;
   }
   let googleLoading = false;
   function mountGoogle() {
@@ -560,16 +606,18 @@
   // ---------- Matches ----------
   function matchesView() {
     const eligible = teams().filter(t => t.playerIDs.length >= 2);
-    const add = canManage() ? (eligible.length >= 2 ? '<a class="btn full" href="#/new">＋ New match</a>' : '<div class="alert">Create two teams with at least two players each to start a match. <a href="#/teams">Go to Teams</a></div>') : '';
-    if (!matches().length) return add + empty('No matches yet', canManage() ? 'Create teams, then start your first match.' : 'Matches the club creates will appear here.');
+    const needTeams = canManage() && eligible.length < 2 ? '<div class="alert">Create two teams with at least two players each to start a match. <a href="#/teams">Go to Teams</a></div>' : '';
+    if (!matches().length) return needTeams + empty('No matches yet', canManage() ? 'Create two teams, then tap New to start scoring.' : 'Matches the club creates will appear here.', canManage() && eligible.length >= 2 ? '<div style="margin-top:14px"><a class="btn" href="#/new">' + ic('plus') + 'New match</a></div>' : '');
     const f = ui.matchFilter = ui.matchFilter || {}, sortKey = MATCH_SORTS.some(([k]) => k === ui.matchSort) ? ui.matchSort : 'new';
     const shown = matches().filter(m => matchPasses(m, f)).sort(MATCH_SORTS.find(([k]) => k === sortKey)[2]);
     const open = ui.matchOpen = ui.matchOpen || { active: true, history: true }, filtered = Object.values(f).some(Boolean);
+    const active = shown.filter(m => m.status !== 'completed'), history = shown.filter(m => m.status === 'completed');
     const section = (key, label, list, none) => '<details class="msection" data-msec="' + key + '"' + (open[key] ? ' open' : '') + '><summary>' + label + ' <span class="count">' + list.length + '</span></summary>' +
-      (list.length ? list.map(matchCard).join('') : '<div class="tiny msection-none">' + (filtered ? 'No ' + label.toLowerCase() + ' matches match these filters.' : none) + '</div>') + '</details>';
-    return add + matchFilters(f, sortKey, shown.length) +
-      section('active', 'Active', shown.filter(m => m.status !== 'completed'), 'No live or upcoming matches.') +
-      section('history', 'History', shown.filter(m => m.status === 'completed'), 'No completed matches yet.');
+      (list.length ? '<div class="mstack">' + list.map(matchCard).join('') + '</div>' : '<div class="tiny msection-none">' + (filtered ? 'No ' + label.toLowerCase() + ' matches match these filters.' : none) + '</div>') + '</details>';
+    // Keep the top clean: only show the Active section when there is a live/upcoming match (or no history yet).
+    const activeHtml = active.length || !history.length ? section('active', 'Live & Upcoming', active, 'No live or upcoming matches.') : '';
+    const historyHtml = history.length || filtered ? section('history', 'Completed', history, 'No completed matches yet.') : '';
+    return needTeams + matchFilters(f, sortKey, shown.length) + activeHtml + historyHtml;
   }
   // Sort orders for the Matches page: [key, label, compare]. Newest first is the default.
   const matchRuns = m => m.score.reduce((n, x) => n + x[1], 0);
@@ -598,12 +646,20 @@
       .filter(([k, , opts]) => opts.length >= 2 && opts.some(([v]) => all.some(m => !matchPasses(m, { [k]: v }))));
   }
   function matchFilters(f, sortKey, count) {
-    const filtered = Object.values(f).some(Boolean);
-    return '<div class="filters mfilters"><select class="fchip sort' + (sortKey !== 'new' ? ' on' : '') + '" data-msort aria-label="Sort matches">' +
+    const defs = matchFilterDefs(), activeKeys = defs.filter(([k]) => f[k]);
+    const activeCount = activeKeys.length, showDrawer = Boolean(ui.mFiltersOpen);
+    const pills = activeCount ? '<div class="active-pills">' + activeKeys.map(([k, label, opts]) => {
+      const text = (opts.find(([v]) => v === f[k]) || ['', f[k]])[1];
+      return '<span class="apill">' + esc(label + ': ' + text) + '<button type="button" data-act="mf-unset" data-k="' + k + '" aria-label="Remove ' + esc(label) + ' filter">×</button></span>';
+    }).join('') + '<span class="tiny" style="margin-left:auto">' + count + ' of ' + matches().length + '</span></div>' : '';
+    const drawer = showDrawer && defs.length ? '<div class="filter-drawer"><div class="filters">' + defs.map(([k, label, opts]) =>
+      '<select class="fchip' + (f[k] ? ' on' : '') + '" data-mf="' + k + '" aria-label="Filter by ' + label.toLowerCase() + '"><option value="">' + label + '</option>' +
+      opts.map(([v, t]) => '<option value="' + esc(v) + '"' + (f[k] === v ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>').join('') +
+      '</div>' + (activeCount ? '<div class="row between"><span class="tiny">' + count + ' of ' + matches().length + ' matches</span><button type="button" class="fchip clear" data-act="mf-clear">Clear all</button></div>' : '') + '</div>' : '';
+    return '<div class="toolbar"><select class="fchip grow' + (sortKey !== 'new' ? ' on' : '') + '" data-msort aria-label="Sort matches">' +
       MATCH_SORTS.map(([k, t]) => '<option value="' + k + '"' + (k === sortKey ? ' selected' : '') + '>Sort: ' + t + '</option>').join('') + '</select>' +
-      matchFilterDefs().map(([k, label, opts]) => '<select class="fchip' + (f[k] ? ' on' : '') + '" data-mf="' + k + '" aria-label="Filter by ' + label.toLowerCase() + '"><option value="">' + label + '</option>' +
-        opts.map(([v, t]) => '<option value="' + esc(v) + '"' + (f[k] === v ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>').join('') +
-      (filtered ? '<div class="filters-meta"><span class="tiny">' + count + ' of ' + matches().length + ' matches</span><button type="button" class="fchip clear" data-act="mf-clear">Clear filters</button></div>' : '') + '</div>';
+      (defs.length ? '<button type="button" class="fbtn' + (showDrawer || activeCount ? ' on' : '') + '" data-act="toggle-mfilters">' + ic('filter') + 'Filters' + (activeCount ? '<span class="cnt">' + activeCount + '</span>' : '') + '</button>' : '') +
+      '</div>' + pills + drawer;
   }
   // ---------- Win chance ----------
   // Pre-match chance from both squads' ratings (see preMatchChance_), shown only until the first ball: on an upcoming match's
@@ -633,23 +689,27 @@
   const refreshSquadChance = () => { const el = $('squad-chance'); if (el) el.innerHTML = squadChanceCard(); };
   // A match in the list, from its summary.
   function matchCard(m) {
+    const win = E.summaryWinner(m);
     const rows = [m.teamAID, m.teamBID].map(id => {
       const inn = m.score.find(x => x[0] === id), t = team(id);
-      return '<div class="row">' + badge(t, 38) + '<div class="grow"><strong>' + esc(teamName(id)) + '</strong></div>' + (inn ? '<strong>' + inn[1] + '/' + inn[2] + '</strong><span class="tiny">&nbsp;' + E.overs(inn[3]) + ' ov</span>' : '') + '</div>';
+      const cls = win ? (win === id ? ' winner' : ' loser') : '';
+      return '<div class="mcard-row' + cls + '">' + badge(t, 34) + '<div class="tname">' + esc(teamName(id)) + '</div>' +
+        (inn ? '<div class="tscore">' + inn[1] + '/' + inn[2] + '<small>' + E.overs(inn[3]) + ' ov</small></div>' : '<span class="tiny">Yet to bat</span>') + '</div>';
     }).join('');
     const need = E.summaryNeed(m), foot = m.status === 'completed' ? E.summaryResult(m, teamName) : need ? 'Need ' + need.runs + ' from ' + need.balls + ' balls' : m.tossNote;
-    // Only before the first ball: once a match is under way the score says more.
     const chance = m.status === 'scheduled' ? chanceBar(m.teamAID, m.teamBID, matchChance(m), { label: 'Win chance' }) : '';
-    return '<a class="card" href="#/m/' + esc(m.id) + '" style="text-decoration:none;color:inherit"><div class="row between"><div class="eyebrow">' + esc(new Date(m.date * 1000).toLocaleDateString()) + ' · ' + m.oversLimit + ' overs</div>' + pill(m.status) + '</div><h3>' + esc(m.title) + '</h3>' + rows + chance + (foot ? '<div class="tiny">' + esc(foot) + '</div>' : '') + '</a>';
+    const dateStr = new Date(m.date * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    return '<a class="card tight' + (m.status === 'live' ? ' live-card' : '') + '" href="#/m/' + esc(m.id) + '"><div class="row between"><div class="eyebrow">' + esc(dateStr) + ' · ' + m.oversLimit + ' ov</div>' + pill(m.status) + '</div><h3>' + esc(m.title) + '</h3><div class="mcard-score">' + rows + '</div>' + chance +
+      (foot ? '<div class="mcard-foot' + (m.status === 'live' ? ' live-foot' : '') + '">' + esc(foot) + '</div>' : '') + '</a>';
   }
   function hero(m) {
-    const inn = E.currentInnings(m);
+    const inn = E.currentInnings(m), url = shareURL(m), maps = E.mapsLink(m);
     let body;
-    if (!inn) body = '<h2 style="color:#fff">' + esc(teamName(m.teamAID)) + '<br>vs ' + esc(teamName(m.teamBID)) + '</h2>' +
+    if (!inn) body = '<h2 style="color:#fff">' + esc(teamName(m.teamAID)) + ' vs ' + esc(teamName(m.teamBID)) + '</h2>' +
       chanceBar(m.teamAID, m.teamBID, matchChance(m), { label: 'Win chance' });
     else {
-      const dl = m.status === 'live' && BCCCharts.parNow(m);   // D/L par after the latest ball of the chase
-      body = '<div style="font-weight:650">' + esc(teamName(inn.battingTeamID)) + '</div><div class="big">' + E.runs(inn) + '/' + E.wickets(inn) + '<small>' + E.overs(E.legalBalls(inn)) + ' / ' + m.oversLimit + ' ov</small></div>' +
+      const dl = m.status === 'live' && BCCCharts.parNow(m);
+      body = '<div style="font-weight:700;font-size:15px;color:var(--soft-ink)">' + esc(teamName(inn.battingTeamID)) + '</div><div class="big">' + E.runs(inn) + '/' + E.wickets(inn) + '<small>' + E.overs(E.legalBalls(inn)) + ' / ' + m.oversLimit + ' ov</small></div>' +
         '<div class="metrics"><div class="metric"><span>RUN RATE</span><strong>' + fmt(E.runRate(inn), 2) + '</strong></div>' +
         (E.target(m) ? '<div class="metric"><span>TARGET</span><strong>' + E.target(m) + '</strong></div>' : '') +
         (m.status === 'live' && E.requiredRate(m) !== null ? '<div class="metric"><span>REQ. RATE</span><strong>' + fmt(E.requiredRate(m), 2) + '</strong></div>' : '') +
@@ -659,7 +719,8 @@
       if (m.status === 'completed') body += '<div class="need">' + esc(E.result(m, teamName)) + '</div>';
       if (m.status === 'inningsBreak') body += '<div class="need">' + esc(teamName(E.otherTeam(m, inn.battingTeamID))) + ' need ' + (E.runs(inn) + 1) + ' to win</div>';
     }
-    return '<div class="hero"><div class="row between"><div class="eyebrow">🏏 ' + m.oversLimit + '-over match</div>' + pill(m.status) + '</div>' + body + '</div>';
+    const meta = (m.venue || m.pitchNumber || maps) ? '<div class="hero-meta"><span>' + esc([m.venue, m.pitchNumber ? 'Pitch ' + m.pitchNumber : ''].filter(Boolean).join(' · ') || 'Match venue') + '</span>' + (maps ? '<a href="' + esc(maps) + '" target="_blank" rel="noopener noreferrer">' + ic('map') + 'Directions</a>' : '') + '</div>' : '';
+    return '<div class="hero"><div class="row between"><div class="eyebrow">' + m.oversLimit + '-over match</div><div class="row" style="gap:6px">' + pill(m.status) + (url ? '<button class="hero-act" data-act="share" data-id="' + esc(m.id) + '" aria-label="Share live score">' + ic('share') + 'Share</button>' : '') + '</div></div>' + body + meta + '</div>';
   }
   // One device scores a match at a time (the server holds it for the first device to score a ball). Elsewhere: this
   // device shows the score as it syncs, and can take over.
@@ -668,7 +729,7 @@
   function scoringElsewhere(m) {
     const s = elsewhereOf(m);
     if (!s || !canScore()) return '';
-    return '<div class="card"><div class="eyebrow">Scoring</div><b>Being scored on ' + (s.you ? 'your other device' : 'another device') + '</b><div class="tiny">Last ball ' + ago(s.seen) + '. One device scores a match at a time; the score here updates every 15 seconds.</div><button class="btn soft small" data-act="take-scoring" data-id="' + esc(m.id) + '">Take over scoring</button></div>';
+    return '<div class="card"><div class="eyebrow">Scoring</div><b>Being scored on ' + (s.you ? 'your other device' : 'another device') + '</b><div class="tiny">Last ball ' + ago(s.seen) + '. One device scores a match at a time; scores refresh every 15 seconds.</div><button class="btn soft small" data-act="take-scoring" data-id="' + esc(m.id) + '">Take over scoring</button></div>';
   }
   async function takeScoring(id) {
     try {
@@ -679,27 +740,50 @@
   function matchView(r) {
     const m = match(r.id);
     if (!m) return loadingMatch(r.id);
-    const tab = ui.tab[m.id] || 'score', maps = E.mapsLink(m);
+    const tab = ui.tab[m.id] || 'score';
     let html = hero(m);
-    if (m.pitchNumber || maps) html += '<div class="row between small">' + (m.pitchNumber ? '<b class="pos">Pitch ' + esc(m.pitchNumber) + '</b>' : '<span></span>') + (maps ? '<a href="' + esc(maps) + '" target="_blank" rel="noopener noreferrer">📍 Ground directions</a>' : '') + '</div>';
     html += '<div class="segment">' + [['score', 'Score'], ['card', 'Scorecard'], ['charts', 'Charts'], ['impact', 'Impact']].map(([k, t]) => '<button data-act="tab" data-id="' + esc(m.id) + '" data-tab="' + k + '" class="' + (tab === k ? 'on' : '') + '">' + t + '</button>').join('') + '</div>';
-    if (tab === 'card') return html + scorecard(m) + (canScoreMatch(m) && m.innings.length ? '<button class="btn soft full" data-act="replace" data-id="' + esc(m.id) + '">✎ Fix wrong batter or bowler…</button>' : '');
+    if (tab === 'card') return html + scorecard(m) + (canScoreMatch(m) && m.innings.length ? '<button class="btn soft full" data-act="replace" data-id="' + esc(m.id) + '">' + ic('edit') + 'Fix wrong batter or bowler…</button>' : '');
     if (tab === 'impact') return html + awardsCard(m) + impactView(m);
     if (tab === 'charts') return html + chartsView(m);
-    const inn = E.currentInnings(m);
+    const inn = E.currentInnings(m), liveScoring = m.status === 'live' && canScoreMatch(m) && inn;
     html += awardsCard(m) + pushPrompt(m) + scoringElsewhere(m);
-    if (m.status === 'scheduled' || m.status === 'inningsBreak') html += canScoreMatch(m) ? openingPanel(m) : elsewhereOf(m) && canScore() ? '' : '<div class="tiny">Waiting for a scorer to start the innings.</div>';
-    else if (m.status === 'live' && canScoreMatch(m) && inn) html += (!inn.strikerID || !inn.nonStrikerID || !inn.bowlerID) ? nextPanel(m, inn) : scoringPanel(m);
-    const redo = (ui.redo[m.id] || []).length;
-    if (canScoreMatch(m) && inn && (E.canUndo(m) || redo)) {
-      const what = undoLabel(m);
-      html += '<div class="row" style="gap:10px">' + (E.canUndo(m) ? '<button class="undo grow" data-act="undo" data-id="' + esc(m.id) + '" aria-label="Undo last ball"><span aria-hidden="true">↶</span><span>Undo' + (what ? '<small>' + esc(what) + '</small>' : '') + '</span></button>' : '') +
-        (redo ? '<button class="undo redo" data-act="redo" data-id="' + esc(m.id) + '" aria-label="Redo"><span aria-hidden="true">↷</span><span>Redo<small>' + redo + ' ball' + (redo > 1 ? 's' : '') + '</small></span></button>' : '') + '</div>';
+    if (m.status === 'scheduled' || m.status === 'inningsBreak') html += canScoreMatch(m) ? openingPanel(m) : elsewhereOf(m) && canScore() ? '' : '<div class="card tiny">Waiting for a scorer to start the innings.</div>';
+    else if (liveScoring) {
+      if (!inn.strikerID || !inn.nonStrikerID || !inn.bowlerID) html += nextPanel(m, inn);
+      else html += '<div class="cockpit">' + creaseStrip(m, inn) + scoringPanel(m) + undoBar(m, inn) + '</div>';
     }
-    if (inn) html += recentBalls(m, inn) + crease(m, inn) + overComparison(m);
-    if (m.tossNote) html += '<div class="tiny">🪙 ' + esc(m.tossNote) + '</div>';
-    html += shareCard(m) + deleteMatchButton(m);
+    if (!liveScoring || !inn.strikerID || !inn.nonStrikerID || !inn.bowlerID) {
+      html += undoBar(m, inn);
+      if (inn) html += creaseStrip(m, inn);
+    }
+    if (inn && (!liveScoring || inn.events.length > E.currentOver(inn).length)) html += recentBalls(m, inn);
+    if (inn) html += overComparison(m);
+    html += matchOptionsCard(m);
     return html;
+  }
+  function undoBar(m, inn) {
+    const redo = (ui.redo[m.id] || []).length;
+    if (!canScoreMatch(m) || !inn || (!E.canUndo(m) && !redo)) return '';
+    const what = undoLabel(m);
+    return '<div class="undo-bar">' +
+      (E.canUndo(m) ? '<button class="undo grow" data-act="undo" data-id="' + esc(m.id) + '" aria-label="Undo last action">' + ic('undo') + '<span>Undo' + (what ? '<small>' + esc(what) + '</small>' : '') + '</span></button>' : '') +
+      (redo ? '<button class="undo redo" data-act="redo" data-id="' + esc(m.id) + '" aria-label="Redo">' + ic('redo') + '<span>Redo<small>' + redo + ' ball' + (redo > 1 ? 's' : '') + '</small></span></button>' : '') + '</div>';
+  }
+  // Compact live crease + current over balls shown right above the keypad so scorers never scroll to check strike.
+  function creaseStrip(m, inn) {
+    const batters = [inn.strikerID, inn.nonStrikerID].filter(Boolean).map(id => {
+      const b = E.batting(inn, id), onStrike = id === inn.strikerID && m.status === 'live';
+      return '<div class="batter-box' + (onStrike ? ' striker' : '') + '"><div class="bname">' + (onStrike ? '<i class="dot"></i>' : '') + esc(who(m, id)) + '</div><div class="bstat">' + b.runs + '<small>(' + b.balls + ')</small></div></div>';
+    }).join('');
+    const bowlerID = inn.bowlerID || (inn.events.length ? inn.events[inn.events.length - 1].bowlerID : null), w = bowlerID ? E.bowling(inn, bowlerID) : null;
+    const keeper = E.keeperID(inn);
+    const overEvs = E.currentOver(inn), overNo = Math.floor(E.legalBalls(inn) / 6) + (E.legalBalls(inn) % 6 === 0 && overEvs.length ? 0 : 1);
+    const ballsHtml = overEvs.length ? '<div class="over-strip"><span class="olabel">Over ' + overNo + '</span><div class="balls grow">' + overEvs.map(e => ballChip(m, e)).join('') + '</div></div>' : '';
+    return '<div class="crease-strip">' +
+      (batters ? '<div class="crease-grid">' + batters + '</div>' : '<div class="tiny">Waiting for batters</div>') +
+      (w ? '<div class="bowler-line"><span><strong>' + esc(who(m, bowlerID)) + '</strong>' + (keeper ? ' <span class="tiny">· WK ' + esc(name(keeper)) + '</span>' : '') + '</span><span><b>' + w.wickets + '/' + w.runs + '</b> <span class="tiny">(' + w.overs + ' ov · econ ' + fmt(w.economy, 1) + ')</span></span></div>' : '') +
+      ballsHtml + '</div>';
   }
   // Player name with (c) for either side's captain and 🧤 for anyone who has kept wicket in this match.
   function who(m, id) {
@@ -745,15 +829,13 @@
   }
   function scoringPanel(m) {
     const id = esc(m.id);
-    return '<div class="card"><div class="row between"><div class="eyebrow">Score this ball</div><div class="row"><button class="btn soft small" data-act="actions" data-id="' + id + '">⋯ More</button><button class="btn soft small" data-act="swap" data-id="' + id + '">⇄ Swap</button></div></div>' +
+    return '<div class="card tight"><div class="row between"><div class="eyebrow">Score ball</div><div class="row" style="gap:6px"><button class="btn soft small" data-act="swap" data-id="' + id + '">' + ic('swap') + 'Swap</button><button class="btn plain small" data-act="actions" data-id="' + id + '">' + ic('more') + 'More</button></div></div>' +
       '<div class="runs">' + [0, 1, 2, 3, 4, 6].map(n => '<button class="' + (n >= 4 ? 'four' : '') + '" data-act="runs" data-id="' + id + '" data-runs="' + n + '" aria-label="' + (n ? n + ' runs' : 'Dot ball') + '">' + (n ? n : '•') + '</button>').join('') +
       '<button class="more" data-act="delivery" data-id="' + id + '" data-wicket="0">More<br>options</button><button class="wkt" data-act="delivery" data-id="' + id + '" data-wicket="1">Wicket</button></div>' +
       '<div class="extras">' + [['wide', 'Wd', 'Wide'], ['noBall', 'Nb', 'No ball'], ['bye', 'B', 'Bye']].map(([x, t, l]) => '<button data-act="' + (x === 'wide' ? 'quick-wide' : 'delivery') + '" data-id="' + id + '" data-wicket="0" data-extra="' + x + '" aria-label="' + l + '">' + t + '<small>' + l + '</small></button>').join('') +
         '<button class="ret" data-act="retire-sheet" data-id="' + id + '" aria-label="Retire a batter">Ret<small>Retire</small></button></div>' +
-      // Fielding has its own row so stops, misfields and drops get recorded as they happen (catches and run outs go with the wicket).
-      '<div class="eyebrow fieldlabel">Fielding on this ball</div><div class="fieldrow">' + [['stop', '🧤 Stop', 'Runs saved'], ['misfield', 'Misfield', 'Runs cost'], ['droppedCatch', 'Drop', 'Dropped catch']].map(([k, t, l]) =>
-        '<button data-act="delivery" data-id="' + id + '" data-wicket="0" data-fielding="' + k + '" aria-label="' + l + '">' + t + '<small>' + l + '</small></button>').join('') + '</div>' +
-      '<div class="tiny">Every delivery is saved in this browser immediately, then synced.</div></div>';
+      '<div class="fieldrow">' + [['stop', 'Stop', 'Runs saved'], ['misfield', 'Misfield', 'Runs cost'], ['droppedCatch', 'Drop', 'Dropped catch']].map(([k, t, l]) =>
+        '<button data-act="delivery" data-id="' + id + '" data-wicket="0" data-fielding="' + k + '" aria-label="' + l + '">' + t + '<small>' + l + '</small></button>').join('') + '</div></div>';
   }
   function ballChip(m, e) {
     const d = e.delivery, cls = 'ball ' + (d.wicket ? 'w' : d.batRuns >= 4 ? 'b4' : ''), i = E.currentInnings(m);
@@ -765,16 +847,9 @@
     if (canScoreMatch(m) && inn.events.length - E.firstFixable(inn) > 12) {
       const groups = []; let legal = 0;
       inn.events.forEach((e, k) => { if (k < E.firstFixable(inn)) { if (E.isLegal(e.delivery.extra)) legal++; return; } const o = Math.floor(legal / 6); (groups[o] = groups[o] || []).push(e); if (E.isLegal(e.delivery.extra)) legal++; });
-      overs = '<details><summary class="small pos" style="cursor:pointer;font-weight:700">Fix an earlier ball…</summary><div class="list">' + groups.map((g, o) => g ? '<div class="item"><span class="tiny" style="width:48px">Over ' + (o + 1) + '</span><div class="balls grow" style="flex-wrap:wrap">' + g.map(e => ballChip(m, e)).join('') + '</div></div>' : '').reverse().join('') + '</div></details>';
+      overs = '<details class="disclose"><summary>Fix an earlier ball</summary><div class="disclose-body"><div class="list">' + groups.map((g, o) => g ? '<div class="item"><span class="tiny" style="width:48px">Over ' + (o + 1) + '</span><div class="balls grow" style="flex-wrap:wrap">' + g.map(e => ballChip(m, e)).join('') + '</div></div>' : '').reverse().join('') + '</div></div></details>';
     }
-    return '<div class="card"><div class="row between"><div class="eyebrow">Recent deliveries</div>' + (canScoreMatch(m) && balls ? '<span class="tiny">Tap a ball since the last wicket to fix it</span>' : '') + '</div>' + (balls ? '<div class="balls">' + balls + '</div>' : '<div class="tiny">Ready for the first ball</div>') + overs + '</div>';
-  }
-  function crease(m, inn) {
-    const bat = [inn.strikerID, inn.nonStrikerID].filter(Boolean).map(id => { const b = E.batting(inn, id); return '<tr><td>' + esc(who(m, id)) + (id === inn.strikerID ? ' <span class="pos">◀</span>' : '') + '</td><td><b>' + b.runs + '</b></td><td>' + b.balls + '</td><td>' + b.fours + '</td><td>' + b.sixes + '</td><td>' + fmt(b.strikeRate, 1) + '</td></tr>'; }).join('');
-    const bowlerID = inn.bowlerID || (inn.events.length ? inn.events[inn.events.length - 1].bowlerID : null), w = bowlerID ? E.bowling(inn, bowlerID) : null;
-    return '<div class="card"><div class="eyebrow">At the crease</div><table><tr><th>Batter</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr>' + (bat || '<tr><td colspan="6" class="tiny">Waiting for batters</td></tr>') + '</table>' +
-      (w ? '<table><tr><th>Bowler</th><th>O</th><th>R</th><th>W</th><th>Econ</th></tr><tr><td>' + esc(who(m, bowlerID)) + '</td><td>' + w.overs + '</td><td>' + w.runs + '</td><td><b>' + w.wickets + '</b></td><td>' + fmt(w.economy, 2) + '</td></tr></table>' : '') +
-      (E.keeperID(inn) ? '<div class="tiny">🧤 Keeper: ' + esc(name(E.keeperID(inn))) + '</div>' : '') + '</div>';
+    return '<div class="card tight"><div class="row between"><div class="eyebrow">Recent deliveries</div>' + (canScoreMatch(m) && balls ? '<span class="tiny">Tap ball to fix</span>' : '') + '</div>' + (balls ? '<div class="balls">' + balls + '</div>' : '<div class="tiny">Ready for the first ball</div>') + overs + '</div>';
   }
   function overTotals(inn) {
     const out = []; let legal = 0, runs = 0, wkts = 0;
@@ -787,39 +862,62 @@
     if (!n) return '';
     let rows = '';
     for (let o = n - 1; o >= Math.max(0, n - 6); o--) rows += '<tr><td>Over ' + (o + 1) + '</td>' + m.innings.map((_, k) => '<td>' + (cols[k][o] || '–') + '</td>').join('') + '</tr>';
-    return '<div class="card"><div class="eyebrow">End-of-over comparison</div><table><tr><th></th>' + m.innings.map(i => '<th>' + esc((team(i.battingTeamID) || {}).shortName || teamName(i.battingTeamID)) + '</th>').join('') + '</tr>' + rows + '</table></div>';
+    return '<div class="card tight"><div class="eyebrow">End-of-over comparison</div><table><tr><th></th>' + m.innings.map(i => '<th>' + esc((team(i.battingTeamID) || {}).shortName || teamName(i.battingTeamID)) + '</th>').join('') + '</tr>' + rows + '</table></div>';
   }
   // Charts live in charts.js, shared with the public live-score page.
   function chartsView(m) { return BCCCharts.view(m, { team, teamName, name, winCurve: x => winCurve_(x, ratingsBefore(x)), preMatch: matchChance }); }
-  function shareCard(m) {
-    const url = shareURL(m);
-    return '<div class="card"><div class="eyebrow">Public live score</div><div class="tiny">Anyone with the link can view this match’s scorecard. Phone numbers and member emails are never shown.</div>' +
-      (url ? '<button class="btn soft full" data-act="share" data-id="' + esc(m.id) + '">↗ Share live score link</button>' : '') +
-      (canManage() ? '<button class="btn plain small" data-act="rotate" data-id="' + esc(m.id) + '">🔒 Revoke & replace link</button>' : '') + '</div>';
+  // Consolidates toss note, live link controls, squad editing, and delete into one calm collapsible footer card.
+  function matchOptionsCard(m) {
+    const url = shareURL(m), canEditSquads = canScoreMatch(m) && (m.status !== 'completed' || canManage()), canDel = canManage() && !elsewhereOf(m);
+    const items = [];
+    if (m.tossNote) items.push('<div class="tiny"><b>Toss:</b> ' + esc(m.tossNote) + '</div>');
+    const btns = [];
+    if (url) btns.push('<button class="btn soft small" data-act="share" data-id="' + esc(m.id) + '">' + ic('share') + 'Share live link</button>');
+    if (canEditSquads) btns.push('<a class="btn plain small" href="#/squads/' + esc(m.id) + '">' + ic('edit') + 'Edit squads</a>');
+    if (canScoreMatch(m) && m.innings.length) btns.push('<button class="btn plain small" data-act="replace" data-id="' + esc(m.id) + '">' + ic('edit') + 'Fix batter / bowler</button>');
+    if (canManage() && url) btns.push('<button class="btn plain small" data-act="rotate" data-id="' + esc(m.id) + '">' + ic('lock') + 'Revoke link</button>');
+    if (canDel) btns.push('<button class="btn danger small" data-act="delete-match" data-id="' + esc(m.id) + '">' + ic('trash') + 'Delete match</button>');
+    if (!items.length && !btns.length) return '';
+    return '<details class="disclose card"><summary>Match details &amp; options</summary><div class="disclose-body">' +
+      items.join('') +
+      (url ? '<div class="tiny">Public score links show names and match stats only — never phone numbers or member emails.</div>' : '') +
+      (btns.length ? '<div class="row wrap" style="gap:8px">' + btns.join('') + '</div>' : '') +
+      '</div></details>';
   }
-  function howOut(inn, id) {
-    const ev = inn.events.find(e => e.delivery.dismissedPlayerID === id);
-    if (ev) {
-      const d = ev.delivery, b = name(ev.bowlerID), f = d.fielding ? name(d.fielding.playerID) : '';
-      return { bowled: 'b ' + b, caught: (f ? 'c ' + f + ' ' : 'c ') + 'b ' + b, lbw: 'lbw b ' + b, stumped: 'st ' + (f || '') + ' b ' + b, hitWicket: 'hit wicket b ' + b, runOut: 'run out' + (f ? ' (' + f + ')' : '') }[d.wicket];
+  function formatDismissal(b) {
+    if (b.dismissal) {
+      const d = b.dismissal, bowler = name(d.bowlerID), f = d.fielderID ? name(d.fielderID) : '';
+      return { bowled: 'b ' + bowler, caught: (f ? 'c ' + f + ' ' : 'c ') + 'b ' + bowler, lbw: 'lbw b ' + bowler, stumped: 'st ' + (f || '') + ' b ' + bowler, hitWicket: 'hit wicket b ' + bowler, runOut: 'run out' + (f ? ' (' + f + ')' : '') }[d.wicket] || d.wicket;
     }
-    const r = inn.retirements.filter(x => x.playerID === id).pop();
-    if (r && !(r.hurt && r.returned)) return r.hurt ? 'retired not out' : 'retired out';
+    if (b.retirement && !(b.retirement.hurt && b.retirement.returned)) return b.retirement.hurt ? 'retired not out' : 'retired out';
     return 'not out';
+  }
+  function extrasDetail(ext) {
+    if (!ext.total) return '0';
+    const parts = [ext.wd && 'wd ' + ext.wd, ext.nb && 'nb ' + ext.nb, ext.b && 'b ' + ext.b, ext.lb && 'lb ' + ext.lb].filter(Boolean);
+    return ext.total + (parts.length ? ' (' + parts.join(', ') + ')' : '');
   }
   function scorecard(m) {
     if (!m.innings.length) return empty('No innings yet', 'The scorecard appears once the first ball is bowled.');
     return m.innings.map(inn => {
-      const order = [];
-      const add = id => { if (id && !order.includes(id)) order.push(id); };
-      inn.events.forEach(e => { add(e.strikerID); add(e.nonStrikerID); });
-      inn.retirements.forEach(r => add(r.playerID)); add(inn.strikerID); add(inn.nonStrikerID);
-      const bowlers = []; inn.events.forEach(e => { if (!bowlers.includes(e.bowlerID)) bowlers.push(e.bowlerID); });
-      const bat = order.map(id => { const b = E.batting(inn, id); return '<tr><td>' + esc(who(m, id)) + '<span class="sub">' + esc(howOut(inn, id)) + '</span></td><td><b>' + b.runs + '</b></td><td>' + b.balls + '</td><td>' + b.fours + '</td><td>' + b.sixes + '</td><td>' + fmt(b.strikeRate, 1) + '</td></tr>'; }).join('');
-      const bowl = bowlers.map(id => { const w = E.bowling(inn, id); return '<tr><td>' + esc(who(m, id)) + '</td><td>' + w.overs + '</td><td>' + w.runs + '</td><td><b>' + w.wickets + '</b></td><td>' + fmt(w.economy, 2) + '</td></tr>'; }).join('');
-      return '<div class="card"><div class="row between"><h3>' + esc(teamName(inn.battingTeamID)) + '</h3><b>' + E.runs(inn) + '/' + E.wickets(inn) + ' <span class="tiny">(' + E.overs(E.legalBalls(inn)) + ' ov)</span></b></div>' +
-        '<table><tr><th>Batter</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr>' + bat + '</table><div class="tiny">Extras: ' + E.extras(inn) + '</div>' +
-        '<table><tr><th>Bowler</th><th>O</th><th>R</th><th>W</th><th>Econ</th></tr>' + bowl + '</table></div>';
+      const bd = E.inningsBreakdown(inn), liveInn = m.status === 'live' && E.currentInnings(m) === inn;
+      const bat = bd.batters.map(b => {
+        const star = liveInn && b.id === inn.strikerID ? ' <span class="pos">•</span>' : '';
+        return '<tr><td>' + esc(who(m, b.id)) + star + '<span class="sub">' + esc(formatDismissal(b)) + '</span></td><td><b>' + b.runs + '</b></td><td>' + b.balls + '</td><td>' + b.fours + '</td><td>' + b.sixes + '</td><td>' + fmt(b.strikeRate, 1) + '</td></tr>';
+      }).join('');
+      const battedSet = new Set(bd.batters.map(b => b.id));
+      const dnb = E.roster(m, inn.battingTeamID).filter(id => !battedSet.has(id)).map(id => who(m, id));
+      const bowl = bd.bowlers.map(w => '<tr><td>' + esc(who(m, w.id)) + '</td><td>' + w.overs + '</td><td>' + w.maidens + '</td><td>' + w.runs + '</td><td><b>' + w.wickets + '</b></td><td>' + fmt(w.economy, 2) + '</td></tr>').join('');
+      const fowHtml = bd.fow.length ? '<div><div class="eyebrow" style="margin-bottom:6px">Fall of wickets</div><div class="fow-list">' +
+        bd.fow.map(f => '<span class="fow-chip"><b>' + f.runs + '/' + f.wicket + '</b> ' + esc(name(f.batterID)) + ' (' + f.over + ')</span>').join('') + '</div></div>' : '';
+      const partHtml = bd.partnerships.length ? '<details class="disclose"><summary>Partnerships (' + bd.partnerships.length + ')</summary><div class="disclose-body"><table><tr><th>Stand</th><th>Runs</th><th>Balls</th></tr>' +
+        bd.partnerships.map((p, idx) => '<tr><td>' + esc(name(p.batters[0])) + ' &amp; ' + esc(name(p.batters[1])) + '<span class="sub">' + ordinal(idx + 1) + ' wicket' + (!p.broken ? ' · unbroken' : '') + '</span></td><td><b>' + p.runs + '</b></td><td>' + p.balls + '</td></tr>').join('') +
+        '</table></div></details>' : '';
+      return '<div class="card"><div class="row between"><h3>' + esc(teamName(inn.battingTeamID)) + '</h3><b>' + bd.runs + '/' + bd.wickets + ' <span class="tiny">(' + E.overs(bd.legalBalls) + ' ov)</span></b></div>' +
+        '<table><tr><th>Batter</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr>' + bat + '</table>' +
+        '<div class="tiny"><b>Extras:</b> ' + esc(extrasDetail(bd.extras)) + (dnb.length ? '<br><b>Yet to bat:</b> ' + esc(dnb.join(', ')) : '') + '</div>' +
+        fowHtml + partHtml +
+        '<table><tr><th>Bowler</th><th>O</th><th>M</th><th>R</th><th>W</th><th>Econ</th></tr>' + bowl + '</table></div>';
     }).join('');
   }
   const AWARD_ICONS = { mom: '🏆', batter: '🏏', bowler: '🎯', fighter: '🛡️', striker: '🚀', top: '⭐' };
@@ -828,19 +926,19 @@
     const list = analysisOf(m).awards;
     if (!list.length) return '';
     const main = list.filter(a => a.key !== 'top'), top = list.filter(a => a.key === 'top');
-    const row = a => '<a class="award" href="#/p/' + esc(a.id) + '"><span class="award-icon" aria-hidden="true">' + AWARD_ICONS[a.key] + '</span><span class="grow"><span class="award-title">' + esc(a.title) + (a.why ? ' · ' + esc(a.why) : '') + '</span><b>' + esc(name(a.id)) + '</b><span class="tiny">' + esc(a.stats || '') + '</span></span></a>';
-    return '<div class="card"><div class="eyebrow">Match awards</div>' + main.map(row).join('') + (top.length ? '<div class="eyebrow" style="margin-top:8px">Top performers</div>' + top.map(row).join('') : '') + '</div>';
+    const row = a => '<a class="award" href="#/p/' + esc(a.id) + '"><span class="award-icon" aria-hidden="true">' + AWARD_ICONS[a.key] + '</span><span class="grow"><span class="award-title">' + esc(a.title) + (a.why ? ' · ' + esc(a.why) : '') + '</span><b>' + esc(name(a.id)) + '</b><span class="tiny">' + esc(a.stats || '') + '</span></span>' + ic('chev', 'chev') + '</a>';
+    return '<div class="card tight"><div class="eyebrow">Match awards</div><div>' + main.map(row).join('') + '</div>' + (top.length ? '<div class="eyebrow" style="margin-top:4px">Top performers</div><div>' + top.map(row).join('') + '</div>' : '') + '</div>';
   }
   function impactView(m) {
     if (!m.innings.length || !m.innings[0].events.length) return empty('No impact yet', 'MVP and impact scores appear once play begins.');
     const analysis = analysisOf(m), names = Object.fromEntries(players().map(p => [p.id, p.name]));
     const signed = n => (n >= 0 ? '+' : '') + fmt(n, 1);
-    return '<div class="tiny">' + (m.status === 'completed' ? 'Final impact. Ratings updated from this match.' : 'Live estimate. Ratings update when the match completes.') + ' <a href="#/" data-act="noop"></a></div>' +
+    return '<div class="tiny" style="padding:0 4px">' + (m.status === 'completed' ? 'Final match impact · ratings updated from this result.' : 'Live estimate · ratings update when the match finishes.') + '</div>' +
       analysis.impacts.slice(0, 22).map((i, k) => {
         let why = ''; try { why = explanation_(i, m, names, stats().ratings); } catch (e) { /* explanation is optional */ }
-        return '<div class="card"' + (k === 0 ? ' style="background:var(--deep);color:#fff"' : '') + '><div class="row between"><strong>' + (k === 0 ? '🏆 MVP · ' : '') + esc(name(i.id)) + '</strong><b class="' + (i.total >= 0 ? 'pos' : 'neg') + '"' + (k === 0 ? ' style="color:var(--lime)"' : '') + '>' + signed(i.total) + '</b></div>' +
-          '<div class="row small" style="gap:14px;flex-wrap:wrap"><span>Bat ' + signed(i.batting) + '</span><span>Bowl ' + signed(i.bowling) + '</span><span>Field ' + signed(i.fielding) + '</span><span>Capt ' + signed(i.captaincy) + '</span></div>' +
-          (why ? '<div class="tiny"' + (k === 0 ? ' style="color:var(--soft-ink)"' : '') + '>' + esc(why) + '</div>' : '') + '</div>';
+        const grid = '<div class="stat-pills">' + [['Bat', i.batting], ['Bowl', i.bowling], ['Field', i.fielding], ['Capt', i.captaincy]].map(([l, v]) => '<div class="stat-pill"><span>' + l + '</span><b>' + signed(v) + '</b></div>').join('') + '</div>';
+        return '<div class="' + (k === 0 ? 'hero' : 'card tight') + '"><div class="row between"><strong style="font-size:' + (k === 0 ? '18px' : '15px') + '">' + (k === 0 ? '🏆 ' : '#' + (k + 1) + ' ') + esc(name(i.id)) + '</strong><b class="' + (i.total >= 0 ? 'pos' : 'neg') + '" style="font-size:' + (k === 0 ? '22px;color:var(--lime)' : '17px') + '">' + signed(i.total) + '</b></div>' +
+          grid + (why ? '<div class="tiny"' + (k === 0 ? ' style="color:var(--soft-ink)"' : '') + '>' + esc(why) + '</div>' : '') + '</div>';
       }).join('');
   }
 
@@ -851,18 +949,25 @@
     if (f.overs === undefined) Object.assign(f, { overs: '20', decision: 'Bat', squadA: [], squadB: [] });
     const opt = (list, sel, blank) => '<option value="">' + blank + '</option>' + list.map(t => '<option value="' + esc(t.id) + '"' + (sel === t.id ? ' selected' : '') + '>' + esc(t.name) + '</option>').join('');
     const a = team(f.teamA), b = team(f.teamB);
-    return '<form class="card" data-form id="match-form"><div class="eyebrow">Match details</div>' +
-      '<label class="field">Match name<input type="text" name="title" maxlength="150" value="' + esc(f.title || '') + '" placeholder="Leave blank for Captain v Captain"></label>' +
-      '<label class="field">Overs per innings<input type="number" name="overs" min="1" max="50" inputmode="numeric" value="' + esc(f.overs) + '"></label>' +
-      '<div class="eyebrow">Teams</div><div class="grid2"><label class="field">Home<select name="teamA" data-rerender>' + opt(eligible, f.teamA, 'Select team') + '</select></label>' +
-      '<label class="field">Away<select name="teamB" data-rerender>' + opt(eligible.filter(t => t.id !== f.teamA), f.teamB, 'Select team') + '</select></label></div></form>' +
-      (a && b ? '<div class="card sticky-chance" id="squad-chance">' + squadChanceCard() + '</div>' : '') +
+    const recentVenues = [...new Set(matches().map(m => (m.venue || '').trim()).filter(Boolean))].slice(0, 5);
+    const tossChips = a && b ? '<div class="card"><div class="eyebrow">Toss</div><div class="tiny">Won by</div><div class="chips">' +
+      [a, b].map(t => '<button type="button" class="chip ' + (f.toss === t.id ? 'on' : '') + '" data-act="pick" data-field="toss" data-id="' + esc(t.id) + '">' + esc(t.name) + '</button>').join('') +
+      '</div><div class="tiny">Elected to</div><div class="chips">' +
+      ['Bat', 'Bowl'].map(d => '<button type="button" class="chip ' + (f.decision === d ? 'on' : '') + '" data-act="pick" data-field="decision" data-id="' + d + '">' + d + '</button>').join('') + '</div></div>' : '';
+    return '<form class="card" data-form id="match-form"><div class="eyebrow">Match setup</div>' +
+      '<div class="grid2"><label class="field" style="grid-column:1/-1">Match name<input type="text" name="title" maxlength="150" value="' + esc(f.title || '') + '" placeholder="Leave blank for Captain v Captain"></label>' +
+      '<label class="field">Overs<input type="number" name="overs" min="1" max="50" inputmode="numeric" value="' + esc(f.overs) + '"></label>' +
+      '<label class="field">Pitch (optional)<input type="text" name="pitch" maxlength="40" value="' + esc(f.pitch || '') + '" placeholder="e.g. 3"></label></div>' +
+      '<div class="grid2"><label class="field">Home team<select name="teamA" data-rerender>' + opt(eligible, f.teamA, 'Select team') + '</select></label>' +
+      '<label class="field">Away team<select name="teamB" data-rerender>' + opt(eligible.filter(t => t.id !== f.teamA), f.teamB, 'Select team') + '</select></label></div></form>' +
+      (a && b ? '<div class="card tight sticky-chance" id="squad-chance">' + squadChanceCard() + '</div>' : '') +
       (a ? squadCard(a, 'squadA', 'captainA', b) : '') + (b ? squadCard(b, 'squadB', 'captainB', a) : '') +
-      '<form class="card" data-form id="match-form-2"><div class="eyebrow">Toss</div><div class="grid2"><label class="field">Won by<select name="toss">' + opt([a, b].filter(Boolean), f.toss, 'Select team') + '</select></label>' +
-      '<label class="field">Elected to<select name="decision"><option' + (f.decision === 'Bat' ? ' selected' : '') + '>Bat</option><option' + (f.decision === 'Bowl' ? ' selected' : '') + '>Bowl</option></select></label></div>' +
-      '<div class="eyebrow">Ground · entered manually</div><label class="field">Stadium / ground name<input type="text" name="venue" maxlength="200" value="' + esc(f.venue || '') + '"></label>' +
-      '<div class="grid2"><label class="field">Pitch number<input type="text" name="pitch" maxlength="40" value="' + esc(f.pitch || '') + '" placeholder="e.g. 3"></label><label class="field">Address / city<input type="text" name="address" maxlength="300" value="' + esc(f.address || '') + '"></label></div>' +
-      '<label class="field">Google Maps link (optional)<input type="url" name="maps" maxlength="1000" value="' + esc(f.maps || '') + '" placeholder="https://maps.app.goo.gl/… or share.google/…"></label>' +
+      tossChips +
+      '<form data-form id="match-form-2" style="display:grid;gap:12px"><details class="disclose card"' + (f.venue || f.address || f.maps ? ' open' : '') + '><summary>Ground &amp; directions (optional)</summary><div class="disclose-body">' +
+      (recentVenues.length ? '<div class="chips">' + recentVenues.map(v => '<button type="button" class="chip ' + (f.venue === v ? 'on' : '') + '" data-act="pick-venue" data-v="' + esc(v) + '">' + esc(v) + '</button>').join('') + '</div>' : '') +
+      '<label class="field">Ground name<input type="text" name="venue" maxlength="200" value="' + esc(f.venue || '') + '" placeholder="e.g. Memorial Park"></label>' +
+      '<label class="field">Address / city<input type="text" name="address" maxlength="300" value="' + esc(f.address || '') + '"></label>' +
+      '<label class="field">Google Maps link<input type="url" name="maps" maxlength="1000" value="' + esc(f.maps || '') + '" placeholder="https://maps.app.goo.gl/…"></label></div></details>' +
       '<button class="btn full" type="submit">Create match</button></form>';
   }
   // One side's playing XI, picked from that team's roster. Players already picked by the other side are disabled.
@@ -942,83 +1047,99 @@
   function initials(n) { return n.replace(/\(.*?\)/g, '').split(' ').filter(Boolean).slice(0, 3).map(w => w[0]).join('').toUpperCase(); }
 
   // ---------- Players ----------
-  // A–Z list with a search box (filters in place, so typing keeps focus) and a letter strip to drag down the alphabet.
+  // A–Z list or 1-tap ranked leaderboards, with fuzzy search, collapsible filters, and an A–Z jump strip.
   const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ#'.split('');
   const letterOf = n => { const c = (n.trim()[0] || '#').toUpperCase(); return /[A-Z]/.test(c) ? c : '#'; };
   function playersView() {
-    const add = canManage() ? '<a class="btn full" href="#/edit-player">＋ Add player</a>' : '';
-    if (!players().length) return add + empty('No players yet', canManage() ? 'Add players with just their names. Mobile numbers are optional and private.' : 'Players the club adds will appear here.');
+    if (!players().length) return empty('No players yet', canManage() ? 'Add players with just their names. Mobile numbers are optional and private.' : 'Players the club adds will appear here.', canManage() ? '<div style="margin-top:14px"><a class="btn" href="#/edit-player">' + ic('plus') + 'Add player</a></div>' : '');
     const sortKey = PLAYER_SORTS.some(([k]) => k === ui.playerSort) ? ui.playerSort : '', value = sortKey ? sortValues(sortKey) : {};
     const byName = (x, y) => x.name.localeCompare(y.name);
-    // Sorted by a rating: one ranked list, best first; players with no matches yet go last, A–Z.
     const list = players().filter(p => !sortKey || value[p.id] != null).sort(sortKey ? (x, y) => value[y.id] - value[x.id] || byName(x, y) : byName), groups = {};
     list.forEach(p => (groups[letterOf(p.name)] = groups[letterOf(p.name)] || []).push(p));
-    const stats = ui.statTable = playerStatTable();
+    const st = ui.statTable = playerStatTable();
+    // Precompute player -> teams map in O(T*R) instead of scanning every team for every player.
+    const teamIdsByPlayer = new Map();
+    teams().forEach(t => t.playerIDs.forEach(pid => { const s = teamIdsByPlayer.get(pid); teamIdsByPlayer.set(pid, s ? s + ' ' + t.id : t.id); }));
     const shown = v => v == null ? '–' : sortKey === 'impact' ? (v > 0 ? '+' : '') + fmt(v, 1) : fmt(v, 0);
-    const row = p => { const r = rating(p.id), c = stats.rows[p.id]; return '<a class="item' + (sortKey ? ' ranked' : '') + '" data-name="' + esc(p.name.toLowerCase()) + '" data-letter="' + letterOf(p.name) + '" data-cat="' + category(p) + '" data-role="' + esc(p.specialty) + '" data-played="' + r.matches + '" data-teams="' + esc(teams().filter(t => t.playerIDs.includes(p.id)).map(t => t.id).join(' ')) + '"' +
-      Object.entries(c.data).map(([k, v]) => ' data-' + k + '="' + v + '"').join('') + ' href="#/p/' + esc(p.id) + '"><span class="badge' + (sortKey ? ' rank' : '') + '" style="background:color-mix(in srgb,var(--green) 12%,transparent);color:var(--green)">' + (sortKey ? '' : esc(initials(p.name))) + '</span><div class="grow"><strong>' + esc(p.name) + '</strong><span class="tiny">' + ((p.invitee ? 'Invitee · ' : isRegular(p) ? 'Regular · ' : '')) + esc(p.specialty) + (sortKey === 'captaincy' ? '' : ' · ' + r.matches + ' match' + (r.matches === 1 ? '' : 'es')) + '</span>' +
-      (sortKey === 'captaincy' ? '<span class="tiny"><b>' + r.captained + '/' + r.matches + ' matches as captain</b></span>' : '') +
-      '<span class="tiny statline bat" hidden>' + esc(c.batText) + '</span><span class="tiny statline bowl" hidden>' + esc(c.bowlText) + '</span></div>' +
-      (sortKey ? '<span class="metric"><b>' + shown(value[p.id]) + '</b><small>' + PLAYER_SORTS.find(([k]) => k === sortKey)[2] + '</small></span>' : '') + '<span class="chev">›</span></a>'; };
-    const strip = !sortKey && list.length > 12;
-    return add + '<div data-form class="searchbar' + (strip ? ' with-az' : '') + '"><input type="search" id="player-search" placeholder="Search ' + list.length + ' players" autocomplete="off" enterkeyhint="go" aria-label="Search players by name" value="' + esc(ui.playerSearch || '') + '"></div>' +
-      playerFilters(strip) + (sortKey ? '<div class="card tiny" id="rank-note">' + esc(SORT_NOTES[sortKey]) + ' Invitees are left out unless you choose Squad list → Everyone.</div>' : '') +
-      '<div class="card list' + (strip ? ' with-az' : '') + '" id="player-list">' + (sortKey ? list.map(row).join('') : ALPHABET.filter(L => groups[L]).map(L => '<div class="letter" id="letter-' + L + '" data-letter="' + L + '">' + L + '</div>' + groups[L].map(row).join('')).join('')) +
+    const sortShort = sortKey ? PLAYER_SORTS.find(([k]) => k === sortKey)[2] : '';
+    const row = p => {
+      const r = rating(p.id), c = st.rows[p.id];
+      return '<a class="item' + (sortKey ? ' ranked' : '') + '" data-name="' + esc(p.name.toLowerCase()) + '" data-letter="' + letterOf(p.name) + '" data-cat="' + category(p) + '" data-role="' + esc(p.specialty) + '" data-played="' + r.matches + '" data-teams="' + esc(teamIdsByPlayer.get(p.id) || '') + '"' +
+        Object.entries(c.data).map(([k, v]) => ' data-' + k + '="' + v + '"').join('') + ' href="#/p/' + esc(p.id) + '"><span class="badge' + (sortKey ? ' rank' : '') + '" style="background:var(--green-soft);color:var(--green)">' + (sortKey ? '' : esc(initials(p.name))) + '</span><div class="grow"><strong>' + esc(p.name) + '</strong><span class="tiny">' + ((p.invitee ? 'Invitee · ' : isRegular(p) ? 'Regular · ' : '')) + esc(p.specialty) + (sortKey === 'captaincy' ? ' · ' + r.captained + '/' + r.matches + ' as capt' : ' · ' + r.matches + ' match' + (r.matches === 1 ? '' : 'es')) + '</span>' +
+        '<span class="tiny statline bat" hidden>' + esc(c.batText) + '</span><span class="tiny statline bowl" hidden>' + esc(c.bowlText) + '</span></div>' +
+        (sortKey ? '<span class="metric"><b>' + shown(value[p.id]) + '</b><small>' + sortShort + '</small></span>' : '') + ic('chev', 'chev') + '</a>';
+    };
+    const strip = !sortKey && list.length > 12, az = strip ? ' with-az' : '';
+    const f = ui.playerFilter = ui.playerFilter || {}, activeCount = Object.values(f).filter(Boolean).length;
+    const sortBar = '<div class="sortbar' + az + '" role="tablist" aria-label="Player rankings">' +
+      [['', 'A–Z']].concat(PLAYER_SORTS.map(([k, , , pillLabel]) => [k, pillLabel])).map(([k, label]) =>
+        '<button type="button" class="sortpill' + (sortKey === k ? ' on' : '') + '" data-act="psort" data-k="' + k + '">' + label + '</button>').join('') + '</div>';
+    const sortCaption = sortKey ? '<details class="disclose' + az + '" style="border:0;padding:0 2px"><summary class="tiny" style="font-weight:650">' + esc(PLAYER_SORTS.find(([k]) => k === sortKey)[1]) + ' · ranked (excl. invitees)</summary><div class="disclose-body"><div class="tiny">' + esc(SORT_NOTES[sortKey]) + ' Invitees are left out unless Squad list → Everyone.</div></div></details>' : '';
+    return '<div data-form class="searchbar' + az + '"><div class="toolbar"><div class="searchwrap">' + ic('search') + '<input type="search" id="player-search" placeholder="Search ' + list.length + ' players" autocomplete="off" enterkeyhint="go" aria-label="Search players by name" value="' + esc(ui.playerSearch || '') + '"></div>' +
+      '<button type="button" class="fbtn' + (ui.pFiltersOpen || activeCount ? ' on' : '') + '" data-act="toggle-pfilters" id="pf-toggle">' + ic('filter') + 'Filters' + (activeCount ? '<span class="cnt" id="pf-cnt">' + activeCount + '</span>' : '<span class="cnt" id="pf-cnt" hidden>0</span>') + '</button></div></div>' +
+      sortBar + playerFilters(strip) + sortCaption +
+      '<div class="card tight list' + az + '" id="player-list">' + (sortKey ? list.map(row).join('') : ALPHABET.filter(L => groups[L]).map(L => '<div class="letter" id="letter-' + L + '" data-letter="' + L + '">' + L + '</div>' + groups[L].map(row).join('')).join('')) +
       '<div class="tiny" id="player-none" hidden>No players match that search.</div></div>' +
       (strip ? '<nav class="az" id="az" aria-label="Jump to a letter">' + ALPHABET.map(L => '<span data-az="' + L + '">' + L + '</span>').join('') + '</nav><div class="az-bubble" id="az-bubble" hidden></div>' : '');
   }
-  // Sort orders for the Players list: [key, menu label, short label shown beside each player]. A ranked list leaves out
-  // invitees (unless Squad list → Everyone) and players with nothing to rank yet.
-  const PLAYER_SORTS = [['impact', 'Impact per match', 'impact/match'], ['career', 'Career', 'career'], ['batting', 'Best batters', 'batting'], ['bowling', 'Best bowlers', 'bowling'], ['captaincy', 'Best captains', 'captaincy']];
+  // Sort orders for the Players list: [key, menu label, short metric label, 1-tap pill label].
+  const PLAYER_SORTS = [
+    ['impact', 'Impact per match', 'imp/m', 'Impact'],
+    ['career', 'Career rating', 'career', 'Career'],
+    ['batting', 'Best batters', 'batting', 'Batting'],
+    ['bowling', 'Best bowlers', 'bowling', 'Bowling'],
+    ['captaincy', 'Best captains', 'captain', 'Captaincy']
+  ];
   const SORT_NOTES = {
     impact: 'Average impact per completed match played: every game counts the same, however many they have played.',
     career: 'Career builds up over many matches. Everyone starts at ' + freshRatings_().career + ': a match better than the field raises it and a worse one lowers it, so regulars who play and perform week after week climb toward 99, and nobody gets there from a few big games.',
     batting: 'Batting rating, built up innings by innings like career (everyone starts at ' + freshRatings_().batting + '). Players who haven’t batted aren’t listed.',
     bowling: 'Bowling rating, built up spell by spell like career (everyone starts at ' + freshRatings_().bowling + '). Players who haven’t bowled aren’t listed.',
     captaincy: 'Captaincy rating from the matches they led (everyone starts at ' + freshRatings_().captaincy + '): the result against the pre-match chance, plus field placings and bowling changes. Only players who have captained.' };
-  // Impact per match = mean of the player's match impact over every completed match they played, so each game counts
-  // equally. The ratings count only once there is something to rate: a match, an innings, a spell, a match as captain.
   const RATED = { career: r => r.matches, batting: r => r.battingInnings, bowling: r => r.bowlingSpells, fielding: r => r.matches, captaincy: r => r.captained };
-  // Where a player stands in one rating: rank and percentile among the players the ranked lists show (regulars and
-  // occasionals who have done it), plus the player himself if he is an invitee. Percentile = share of that pool he is
-  // ahead of, ties counting half (1–99). Null if he hasn't done it yet.
   const ordinal = n => n + ((n % 100 >= 11 && n % 100 <= 13) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+  // Cached standing pools keyed by stats() + players() reference so profiles compute all 5 standings in O(1) setup.
+  const standCache = { pArr: null, stObj: null, pools: null };
+  function standingPools() {
+    const pArr = players(), stObj = stats();
+    if (standCache.pArr !== pArr || standCache.stObj !== stObj) {
+      standCache.pArr = pArr; standCache.stObj = stObj;
+      standCache.pools = {};
+      for (const key in RATED) {
+        standCache.pools[key] = pArr.filter(p => !p.invitee && RATED[key](rating(p.id))).map(p => rating(p.id)[key]);
+      }
+    }
+    return standCache.pools;
+  }
   function standing(id, key) {
     const me = rating(id); if (!RATED[key](me)) return null;
-    const pool = players().filter(p => (!p.invitee || p.id === id) && RATED[key](rating(p.id))).map(p => rating(p.id)[key]), v = me[key];
-    const above = pool.filter(x => x > v).length, below = pool.filter(x => x < v).length, n = pool.length;
+    const base = standingPools()[key] || [], p = player(id), v = me[key];
+    const pool = p && p.invitee ? base.concat([v]) : base;
+    let above = 0, below = 0;
+    for (let k = 0; k < pool.length; k++) { if (pool[k] > v) above++; else if (pool[k] < v) below++; }
+    const n = pool.length;
     return { rank: above + 1, n, pct: Math.max(1, Math.min(99, Math.round(100 * (below + 0.5 * (n - above - below)) / n))) };
   }
-  const standingText = st => st ? ordinal(st.rank) + ' of ' + st.n + ' · ' + ordinal(st.pct) + ' percentile' : '';
+  const standingText = st => st ? ordinal(st.rank) + ' of ' + st.n + ' · ' + ordinal(st.pct) + ' pct' : '';
   function sortValues(key) {
     const out = {};
     if (RATED[key]) { players().forEach(p => { const r = rating(p.id); if (RATED[key](r)) out[p.id] = r[key]; }); return out; }
     Object.entries(stats().impact).forEach(([id, [sum, n]]) => { out[id] = sum / n; });
     return out;
   }
-  // Filters: squad list, team, matches played and role. Each is a pill-shaped dropdown; "Clear" resets them.
   const PLAYER_FILTERS = () => [
     ['cat', 'Squad list', [['regular', 'Regulars'], ['occasional', 'Occasional'], ['invitee', 'Invitees'], ['all', 'Everyone']]],
     ['team', 'Team', teams().map(t => [t.id, t.name])],
     ['played', 'Matches', playedOptions()],
     ['role', 'Role', SPECIALTIES.map(x => [x, x + 's'])]];
-  // "N+ matches" choices from the club's completed matches: every count up to 12, then 1+ and ten even steps, ending at all of them.
   function playedOptions() {
     const total = matches().filter(m => m.status === 'completed').length;
     if (!total) return [];
     const steps = total <= 12 ? Array.from({ length: total }, (_, k) => k + 1) : [...new Set([1].concat(Array.from({ length: 10 }, (_, k) => Math.round(total * (k + 1) / 10))))];
     return steps.map(n => [String(n), n === total ? (total === 1 ? 'Played the match' : 'All ' + total + ' matches') : n + '+ matches']).concat([['0', 'No matches yet']]);
   }
-  // Career batting and bowling numbers for every player, for the stat filters. Nothing here is a fixed number: the
-  // qualifying samples and the filter steps all come from the season so far.
-  //  - Strike rate and economy count only for players with at least the median sample (balls faced among players who
-  //    have batted; balls bowled among players who have bowled), so half of them qualify and a few lucky balls can't
-  //    top a list. Average needs a dismissal.
-  //  - Each filter offers the levels reached by the top 10%, 25% and 50% of qualifying players, rounded to a readable
-  //    number; counts also offer "any".
   const median = a => { const x = a.slice().sort((p, q) => p - q); return x.length ? x[Math.floor((x.length - 1) / 2)] : 0; };
   const quantile = (a, q) => { const x = a.slice().sort((p, r) => p - r); return x.length ? x[Math.min(x.length - 1, Math.max(0, Math.floor(q * (x.length - 1))))] : 0; };
-  // Readable rounding on a 1–1.2–1.5–2–2.5–3–4–5–6–7.5–8 grid per power of ten: down for "N+", up for "under N".
   const NICE = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 7, 7.5, 8, 9, 10];
   const nice = (x, up) => { if (!(x > 0)) return 0; const k = Math.pow(10, Math.floor(Math.log10(x))), m = x / k; const c = up ? NICE.find(n => n >= m - 1e-9) : NICE.slice().reverse().find(n => n <= m + 1e-9); return +(c * k).toPrecision(3); };
   function playerStatTable() {
@@ -1037,14 +1158,12 @@
     return out;
   }
   const TOP_SHARES = [0.1, 0.25, 0.5], plural = n => n + ' player' + (n === 1 ? '' : 's');
-  // "N+" steps for a measure where more is better: the level the top 10/25/50% reached, rounded down so they're included.
   function upSteps(values, label, any) {
     const v = values.filter(x => x > 0), steps = [];
     if (any && v.length) steps.push([String(Math.min(...v)), any]);
     TOP_SHARES.slice().reverse().forEach(share => { const n = nice(quantile(v, 1 - share)); if (n > 0 && !steps.some(s => +s[0] === n)) steps.push([String(n), label(n)]); });
     return steps.sort((a, b) => +a[0] - +b[0]).map(([n, t]) => [n, t + ' · ' + plural(v.filter(x => x >= +n).length)]);
   }
-  // "Under N" steps where less is better (economy): the level the best 10/25/50% reached, rounded up so they're included.
   function downSteps(values, label) {
     const steps = [];
     TOP_SHARES.forEach(share => { const n = nice(quantile(values, share), true); if (n > 0 && !steps.some(s => +s[0] === n)) steps.push([String(n), label(n)]); });
@@ -1060,30 +1179,33 @@
       ['econ', 'Economy', 'bowl', downSteps(col('econ'), n => 'Econ under ' + n)]];
   };
   function playerFilters(strip) {
-    const f = ui.playerFilter = ui.playerFilter || {};
-    return '<div class="filters' + (strip ? ' with-az' : '') + '">' +
-      '<select class="fchip sort' + (ui.playerSort ? ' on' : '') + '" data-psort aria-label="Sort players"><option value="">Sort: A–Z</option>' + PLAYER_SORTS.map(([k, t]) => '<option value="' + k + '"' + (ui.playerSort === k ? ' selected' : '') + '>Sort: ' + t + '</option>').join('') + '</select>' +
-      PLAYER_FILTERS().filter(([, , opts]) => opts.length).map(([k, label, opts]) =>
-      '<select class="fchip' + (f[k] ? ' on' : '') + '" data-pf="' + k + '" aria-label="Filter by ' + label.toLowerCase() + '"><option value="">' + label + '</option>' + opts.map(([v, t]) => '<option value="' + esc(v) + '"' + (f[k] === v ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>').join('') +
-      statFilters(f) +
-      '<div class="filters-meta" id="pf-meta" hidden><span class="tiny" id="player-count"></span><button type="button" class="fchip clear" data-act="pf-clear" id="pf-clear">Clear filters</button></div></div>';
+    const f = ui.playerFilter = ui.playerFilter || {}, az = strip ? ' with-az' : '';
+    const baseDefs = PLAYER_FILTERS().filter(([, , opts]) => opts.length);
+    const statDefs = STAT_FILTERS(ui.statTable || (ui.statTable = playerStatTable())).filter(d => d[3].length);
+    const sel = (k, label, opts) => '<select class="fchip' + (f[k] ? ' on' : '') + '" data-pf="' + k + '" aria-label="Filter by ' + label.toLowerCase() + '"><option value="">' + label + '</option>' + opts.map(([v, t]) => '<option value="' + esc(v) + '"' + (f[k] === v ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>';
+    const drawer = '<div class="filter-drawer' + az + '" id="pf-drawer"' + (ui.pFiltersOpen ? '' : ' hidden') + '>' +
+      '<div class="eyebrow">General</div><div class="filters">' + baseDefs.map(([k, label, opts]) => sel(k, label, opts)).join('') + '</div>' +
+      (statDefs.length ? '<div class="eyebrow">Batting &amp; bowling stats</div><div class="filters">' + statDefs.map(([k, label, , opts]) => sel(k, label, opts)).join('') + '</div>' +
+        '<div class="tiny">Steps track the season’s top 10%, 25% and 50%. SR needs ' + ui.statTable.min.balls + '+ balls; economy needs ' + E.overs(ui.statTable.min.bowled) + '+ overs.</div>' : '') +
+      '<div class="row between"><span class="tiny" id="player-count"></span><button type="button" class="fchip clear" data-act="pf-clear" id="pf-clear" hidden>Clear all</button></div></div>';
+    return '<div class="active-pills' + az + '" id="pf-pills" hidden></div>' + drawer;
   }
-  function statFilters(f) {
-    const defs = STAT_FILTERS(ui.statTable || (ui.statTable = playerStatTable())), on = defs.some(([k]) => f[k]);
-    const sel = ([k, label, , opts]) => '<select class="fchip' + (f[k] ? ' on' : '') + '" data-pf="' + k + '" aria-label="Filter by ' + label.toLowerCase() + '"><option value="">' + label + '</option>' + opts.map(([v, t]) => '<option value="' + esc(v) + '"' + (f[k] === v ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>';
-    return '<details class="morefilters" id="pf-stats"' + (on || ui.pfStatsOpen ? ' open' : '') + '><summary>Batting &amp; bowling stats</summary><div class="filters">' +
-      defs.filter(d => d[3].length).map(sel).join('') + '</div><div class="tiny">Steps follow the season: roughly the levels the top 10%, 25% and 50% have reached. Strike rate counts from ' + ui.statTable.min.balls + ' balls faced and economy from ' + E.overs(ui.statTable.min.bowled) + ' overs (the median, so half qualify); average needs a dismissal.</div></details>';
-  }
-  // Fuzzy search: a word matches if the name contains it, or if some part of the name is at least 80% similar
-  // (edit distance with swapped letters counting as one edit). "vikrm" finds Vikram, "rohn" finds Rohan.
+  // Optimized Damerau-Levenshtein distance using 3 rolling rows instead of full matrix allocation.
   function editDistance(a, b) {
-    const d = Array.from({ length: a.length + 1 }, (_, i) => [i].concat(Array(b.length).fill(0)));
-    for (let j = 1; j <= b.length; j++) d[0][j] = j;
-    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
-      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    const m = a.length, n = b.length;
+    if (!m) return n; if (!n) return m;
+    let p2 = new Uint16Array(n + 1), p1 = new Uint16Array(n + 1), cur = new Uint16Array(n + 1);
+    for (let j = 0; j <= n; j++) p1[j] = j;
+    for (let i = 1; i <= m; i++) {
+      cur[0] = i;
+      for (let j = 1; j <= n; j++) {
+        let cost = Math.min(p1[j] + 1, cur[j - 1] + 1, p1[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) cost = Math.min(cost, p2[j - 2] + 1);
+        cur[j] = cost;
+      }
+      const tmp = p2; p2 = p1; p1 = cur; cur = tmp;
     }
-    return d[a.length][b.length];
+    return p1[n];
   }
   const FUZZY = 0.8;
   function nameMatches(name, words) {
@@ -1094,7 +1216,6 @@
   function filterPlayers() {
     const box = $('player-list'); if (!box) return;
     const words = (ui.playerSearch || '').trim().toLowerCase().split(/\s+/).filter(Boolean), present = {}, f = ui.playerFilter || {};
-    // Ranked lists leave invitees out unless asked for (Squad list → Invitees or Everyone).
     const catOK = a => f.cat === 'all' || (f.cat ? a.dataset.cat === f.cat : !(a.classList.contains('ranked') && a.dataset.cat === 'invitee'));
     const passes = a => catOK(a) && (!f.role || a.dataset.role === f.role) && (!f.team || a.dataset.teams.split(' ').includes(f.team)) &&
       (!f.played || (f.played === '0' ? +a.dataset.played === 0 : +a.dataset.played >= +f.played)) &&
@@ -1106,13 +1227,40 @@
     box.querySelectorAll('.statline.bowl').forEach(x => { x.hidden = !bowlOn; });
     const all = box.querySelectorAll('a.item');
     let shown = 0;
-    all.forEach(a => { const ok = passes(a) && nameMatches(a.dataset.name, words); a.hidden = !ok; if (ok) { shown++; present[a.dataset.letter] = true; if (a.classList.contains('ranked')) a.querySelector('.badge').textContent = shown; } });
+    all.forEach(a => {
+      const ok = passes(a) && nameMatches(a.dataset.name, words);
+      a.hidden = !ok;
+      if (ok) {
+        shown++; present[a.dataset.letter] = true;
+        if (a.classList.contains('ranked')) {
+          const b = a.querySelector('.badge');
+          b.textContent = shown;
+          b.className = 'badge rank' + (shown <= 3 ? ' r' + shown : '');
+          b.style.cssText = shown <= 3 ? '' : 'background:var(--green-soft);color:var(--green)';
+        }
+      }
+    });
     box.querySelectorAll('.letter').forEach(h => { h.hidden = !present[h.dataset.letter]; });
     $('player-none').hidden = shown > 0;
-    $('player-none').textContent = Object.values(f).some(Boolean) ? 'No players match these filters.' : 'No players match that search.';
-    const filtered = words.length || Object.values(f).some(Boolean);
-    $('player-count').textContent = filtered ? shown + ' of ' + all.length : '';
-    $('pf-clear').hidden = !Object.values(f).some(Boolean); $('pf-meta').hidden = !filtered;
+    const activeEntries = Object.entries(f).filter(([, v]) => Boolean(v));
+    $('player-none').textContent = activeEntries.length ? 'No players match these filters.' : 'No players match that search.';
+    const filtered = words.length || activeEntries.length;
+    if ($('player-count')) $('player-count').textContent = filtered ? shown + ' of ' + all.length + ' players' : all.length + ' players';
+    if ($('pf-clear')) $('pf-clear').hidden = !activeEntries.length;
+    if ($('pf-cnt')) { $('pf-cnt').textContent = activeEntries.length; $('pf-cnt').hidden = !activeEntries.length; }
+    if ($('pf-toggle')) $('pf-toggle').classList.toggle('on', Boolean(ui.pFiltersOpen || activeEntries.length));
+    // Active filter chips bar (removable in one tap without opening the drawer)
+    const pillsEl = $('pf-pills');
+    if (pillsEl) {
+      if (activeEntries.length) {
+        pillsEl.hidden = false;
+        pillsEl.innerHTML = activeEntries.map(([k]) => {
+          const selEl = document.querySelector('select[data-pf="' + k + '"]');
+          const text = selEl && selEl.selectedOptions[0] ? selEl.selectedOptions[0].textContent.split(' · ')[0] : f[k];
+          return '<span class="apill">' + esc(text) + '<button type="button" data-act="pf-unset" data-k="' + esc(k) + '" aria-label="Remove filter">×</button></span>';
+        }).join('') + '<span class="tiny" style="margin-left:auto">' + shown + ' of ' + all.length + '</span>';
+      } else { pillsEl.hidden = true; pillsEl.innerHTML = ''; }
+    }
     document.querySelectorAll('.fchip[data-pf]').forEach(x => x.classList.toggle('on', Boolean(f[x.dataset.pf])));
     document.querySelectorAll('#az span').forEach(x => x.classList.toggle('off', !present[x.dataset.az]));
   }
@@ -1137,41 +1285,45 @@
   const azEnd = () => { if (!azActive) return; azActive = false; const az = $('az'), bubble = $('az-bubble'); if (az) az.classList.remove('active'); if (bubble) bubble.hidden = true; };
   document.addEventListener('pointerup', azEnd); document.addEventListener('pointercancel', azEnd);
   document.addEventListener('input', e => { if (e.target.id === 'player-search') { ui.playerSearch = e.target.value; filterPlayers(); window.scrollTo(0, 0); } });
-  document.addEventListener('toggle', e => { if (e.target.id === 'pf-stats') ui.pfStatsOpen = e.target.open; }, true);
-  document.addEventListener('change', e => { if (e.target.dataset && 'psort' in e.target.dataset) { ui.playerSort = e.target.value; render(); return; } });
+  // Consolidated filter/sort/section listeners.
   document.addEventListener('change', e => {
     const d = e.target.dataset || {};
-    if ('msort' in d) { ui.matchSort = e.target.value; render(); }
+    if ('psort' in d) { ui.playerSort = e.target.value; render(); }
+    else if ('msort' in d) { ui.matchSort = e.target.value; render(); }
     else if (d.mf) { ui.matchFilter = ui.matchFilter || {}; ui.matchFilter[d.mf] = e.target.value; render(); }
+    else if (d.pf) { ui.playerFilter = ui.playerFilter || {}; ui.playerFilter[d.pf] = e.target.value; filterPlayers(); }
   });
-  // Remember which Matches sections are collapsed ('toggle' doesn't bubble, so listen while capturing).
-  document.addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.msec; if (k) { ui.matchOpen = ui.matchOpen || { active: true, history: true }; ui.matchOpen[k] = e.target.open; } }, true);
-  document.addEventListener('change', e => { const k = e.target.dataset && e.target.dataset.pf; if (k) { ui.playerFilter = ui.playerFilter || {}; ui.playerFilter[k] = e.target.value; filterPlayers(); } });
+  document.addEventListener('toggle', e => {
+    const d = e.target.dataset || {};
+    if (d.msec) { ui.matchOpen = ui.matchOpen || { active: true, history: true }; ui.matchOpen[d.msec] = e.target.open; }
+    else if (d.group) ui.form['open_' + d.group] = e.target.open;
+  }, true);
   document.addEventListener('keydown', e => { if (e.target.id === 'player-search' && e.key === 'Enter') { const first = document.querySelector('#player-list a.item:not([hidden])'); if (first) location.hash = first.getAttribute('href'); } });
   function playerView(r) {
     const p = player(r.id);
     if (!p) return empty('Player unavailable', 'This player is not in the club copy.');
     const rt = rating(p.id), history = historyOf(p.id);
-    // A rating bar; '–' and an empty bar for a discipline the player hasn't done yet.
-    const bar = (label, v, none, key) => '<div><div class="row between small"><span>' + label + (none ? '' : ' <span class="tiny">· ' + standingText(standing(p.id, key)) + '</span>') + '</span><b>' + (none ? '–' : fmt(v, 0)) + '</b></div><div class="bar"><i style="width:' + (none ? 0 : Math.max(0, Math.min(100, v))) + '%"></i></div></div>';
+    const bar = (label, v, none, key) => '<div><div class="row between small"><span><b>' + label + '</b>' + (none ? '' : ' <span class="tiny">· ' + standingText(standing(p.id, key)) + '</span>') + '</span><b>' + (none ? '–' : fmt(v, 0)) + '</b></div><div class="bar" style="margin-top:4px"><i style="width:' + (none ? 0 : Math.max(0, Math.min(100, v))) + '%"></i></div></div>';
     const chart = careerChart(p.id, history);
-    // Where the career number comes from: the start plus points from batting, bowling and fielding, in whole numbers that
-    // add up to the career shown (largest remainders take the leftover points).
     const start = rt.careerStart === undefined ? freshRatings_().career : rt.careerStart, shownCareer = Math.round(rt.career);
     const raw = [rt.careerBatting || 0, rt.careerBowling || 0, rt.careerFielding || 0], floors = raw.map(Math.floor);
     let left = shownCareer - start - floors.reduce((n, x) => n + x, 0);
     raw.map((v, k) => [v - floors[k], k]).sort((a, b) => b[0] - a[0]).forEach(([, k]) => { if (left > 0) { floors[k]++; left--; } });
-    const part = (v, what) => (v < 0 ? ' − ' : ' + ') + Math.abs(v) + ' ' + what;
-    // The role is worked out from the record (how much of their cricket is bowling), and sets how much each discipline counts.
+    const part = (v, what) => '<span class="' + (v > 0 ? 'pos' : v < 0 ? 'neg' : '') + '">' + (v < 0 ? '−' : '+') + Math.abs(v) + ' ' + what + '</span>';
     const share = rt.bowlingShare === undefined ? 0.5 : rt.bowlingShare, pct = v => Math.round(100 * v) + '%';
     const roleName = share < 0.1 ? 'Batter' : share < 0.45 ? 'Batting all-rounder' : share <= 0.55 ? 'All-rounder' : share <= 0.9 ? 'Bowling all-rounder' : 'Bowler';
-    const counts = rt.bowlingWeight === undefined ? '' : rt.bowlingWeight === 0 ? ' · bowling not counted' : rt.battingWeight === 0 ? ' · batting not counted' : rt.bowlingWeight < 1 ? ' · bowling counts ' + pct(rt.bowlingWeight) : rt.battingWeight < 1 ? ' · batting counts ' + pct(rt.battingWeight) : ' · both count in full';
-    const careerParts = rt.matches ? '<div class="tiny"><b>' + roleName + '</b> · bowls ' + pct(share) + ' of the time' + counts + '</div><div class="tiny">Career ' + shownCareer + ' = ' + start + ' start' + part(floors[0], 'batting') + part(floors[1], 'bowling') + part(floors[2], 'fielding') + '</div>' : '';
-    return '<div class="card"><div class="row"><span class="badge" style="width:58px;height:58px;font-size:18px;background:color-mix(in srgb,var(--green) 12%,transparent);color:var(--green)">' + esc(initials(p.name)) + '</span><div class="grow"><h2>' + esc(p.name) + '</h2><div class="tiny">' + esc(p.specialty) + (canManage() && p.phone ? ' · ' + esc(p.phone) : '') + '</div></div>' + (canManage() ? '<a class="btn soft small" href="#/edit-player/' + esc(p.id) + '">Edit</a>' : '') + '</div>' +
-      '<div class="row" style="gap:24px;align-items:flex-start"><div><div class="eyebrow">Career</div><div style="font-size:34px;font-weight:800">' + fmt(rt.career, 0) + '</div>' + (rt.matches ? '<div class="tiny">' + standingText(standing(p.id, 'career')).replace(' · ', '<br>') + '</div>' : '') + '</div><div><div class="eyebrow">Form</div><div style="font-size:34px;font-weight:800">' + fmt(rt.form, 0) + '</div></div><div><div class="eyebrow">MVP</div><div style="font-size:34px;font-weight:800">' + rt.mvpAwards + '</div></div></div>' + careerParts +
-      bar('Batting', rt.batting, !rt.battingInnings, 'batting') + bar('Bowling', rt.bowling, !rt.bowlingSpells, 'bowling') + bar('Fielding', rt.fielding, !rt.matches, 'fielding') + (rt.captained ? bar('Captaincy · ' + rt.captained + ' match' + (rt.captained === 1 ? '' : 'es') + ' as captain', rt.captaincy, false, 'captaincy') : '') +
-      '<div class="tiny">Every rating starts at ' + start + ' and builds up over many matches. Each innings, spell and match is judged against everyone who played that match: one better than the field raises the rating and one worse lowers it, and beating the player’s own usual level counts a little extra. So regulars who play and perform week after week climb toward 99, and nobody gets there from a few big games. Career weighs batting and bowling by the player’s role from their record; captaincy is rated on its own. Form follows the last few matches (' + start + ' is an ordinary match). Ranks and percentiles compare the player with the club’s regulars and occasionals who have done the same; invitees aren’t counted.</div></div>' + chart +
-      careerCard(p.id) + matchHistory(p.id, history);
+    const counts = rt.bowlingWeight === undefined ? '' : rt.bowlingWeight === 0 ? ' · bowling not counted' : rt.battingWeight === 0 ? ' · batting not counted' : rt.bowlingWeight < 1 ? ' · bowling ' + pct(rt.bowlingWeight) : rt.battingWeight < 1 ? ' · batting ' + pct(rt.battingWeight) : ' · both 100%';
+    const careerSt = rt.matches ? standing(p.id, 'career') : null;
+    const heroCard = '<div class="hero"><div class="row"><span class="badge" style="width:52px;height:52px;font-size:16px;background:rgba(255,255,255,.12);color:var(--lime)">' + esc(initials(p.name)) + '</span><div class="grow"><h2 style="color:#fff">' + esc(p.name) + '</h2><div class="tiny" style="color:var(--soft-ink)">' + esc(p.specialty) + (rt.matches ? ' · ' + roleName : '') + (canManage() && p.phone ? ' · ' + esc(p.phone) : '') + '</div></div>' + (canManage() ? '<a class="hero-act" href="#/edit-player/' + esc(p.id) + '">' + ic('edit') + 'Edit</a>' : '') + '</div>' +
+      '<div class="hero-kpis"><div class="hero-kpi"><span>Career</span><b>' + fmt(rt.career, 0) + '</b>' + (careerSt ? '<small>' + ordinal(careerSt.rank) + ' of ' + careerSt.n + ' · ' + ordinal(careerSt.pct) + ' pct</small>' : '<small>New</small>') + '</div>' +
+      '<div class="hero-kpi"><span>Form</span><b>' + fmt(rt.form, 0) + '</b><small>Recent</small></div>' +
+      '<div class="hero-kpi"><span>MVPs</span><b>' + rt.mvpAwards + '</b><small>' + rt.matches + ' match' + (rt.matches === 1 ? '' : 'es') + '</small></div></div></div>';
+    const ratingsCard = '<div class="card"><div class="eyebrow">Skill ratings</div>' +
+      bar('Batting', rt.batting, !rt.battingInnings, 'batting') + bar('Bowling', rt.bowling, !rt.bowlingSpells, 'bowling') + bar('Fielding', rt.fielding, !rt.matches, 'fielding') +
+      (rt.captained ? bar('Captaincy · ' + rt.captained + 'm', rt.captaincy, false, 'captaincy') : '') +
+      (rt.matches ? '<div class="formula"><span>' + start + ' start</span>' + part(floors[0], 'bat') + part(floors[1], 'bowl') + part(floors[2], 'field') + '<span style="margin-left:auto">= ' + shownCareer + '</span></div><div class="tiny">' + roleName + ' · bowls ' + pct(share) + counts + '</div>' : '') +
+      '<details class="disclose"><summary>How ratings work</summary><div class="disclose-body"><div class="tiny">Every rating starts at ' + start + ' and builds up to 99 over many matches. Each innings, spell and match is judged against the field in that match, plus a small bonus for beating your own average. Career weighs batting and bowling by your recorded role; captaincy is rated separately. Form reflects recent matches (' + start + ' is average). Ranks compare regulars and occasionals (invitees excluded).</div></div></details></div>';
+    return heroCard + ratingsCard + chart + careerCard(p.id) + matchHistory(p.id, history);
   }
   // A player's finished matches, oldest first, from the server's history: the match's summary, their ratings before and
   // after it, impact, figures and awards.
@@ -1205,7 +1357,8 @@
     const cell = (label, v) => '<div class="stat"><b>' + esc(v === null || v === undefined ? '–' : String(v)) + '</b><span>' + label + '</span></div>';
     const n = (v, d) => v === null ? '–' : fmt(v, d);
     const aw = Object.entries(stats().awards[id] || {}).map(([k, n]) => [E.AWARD_TITLES[k], n]);
-    return '<div class="card"><div class="eyebrow">Career stats · ' + c.matches + ' match' + (c.matches === 1 ? '' : 'es') + ' · ' + c.won + ' won · ' + c.lost + ' lost</div>' +
+    const winPct = c.won + c.lost > 0 ? ' · ' + Math.round(c.won * 100 / (c.won + c.lost)) + '% win' : '';
+    return '<div class="card"><div class="eyebrow">Career stats · ' + c.matches + 'm · ' + c.won + 'W–' + c.lost + 'L' + winPct + '</div>' +
       '<div class="tiny strong">Batting</div><div class="stats">' + cell('Inns', c.innings) + cell('Runs', c.runs) + cell('HS', c.highScore) + cell('Avg', n(c.average, 1)) + cell('SR', n(c.strikeRate, 0)) + cell('4s', c.fours) + cell('6s', c.sixes) + cell('30s / 50s', c.thirties + ' / ' + c.fifties) + '</div>' +
       (c.legalBalls ? '<div class="tiny strong">Bowling</div><div class="stats">' + cell('Overs', c.overs) + cell('Wkts', c.wickets) + cell('Best', c.bestBowling) + cell('Econ', n(c.economy, 2)) + cell('Avg', n(c.bowlingAverage, 1)) + cell('Maidens', c.maidens) + '</div>' : '') +
       '<div class="tiny strong">Fielding</div><div class="stats">' + cell('Catches', c.catches) + cell('Run outs', c.runOuts) + cell('Stumpings', c.stumpings) + '</div>' +
@@ -1217,11 +1370,11 @@
       .map(m => ({ m, line: match(m.id) ? E.statLine(match(m.id), id) || 'Did not bat or bowl' : 'In progress' }));
     const list = live.concat(history).sort((a, b) => b.m.date - a.m.date);
     if (!list.length) return '<div class="card"><div class="eyebrow">Match history</div><div class="tiny">No matches yet.</div></div>';
-    return '<div class="card"><div class="eyebrow">Match history</div><div class="list">' + list.map(x => {
+    return '<div class="card"><div class="eyebrow">Match history (' + list.length + ')</div><div class="list">' + list.map(x => {
       const m = x.m, d = x.after ? x.after.career - x.before.career : null, w = E.summaryWinner(m), mine = m.teamAPlayers.includes(id) ? m.teamAID : m.teamBID;
       const res = m.status !== 'completed' ? 'Live' : !w ? 'Tied' : w === mine ? 'Won' : 'Lost', won = (x.won || []).map(k => AWARD_ICONS[k] + ' ' + E.AWARD_TITLES[k]);
-      return '<a class="item" href="#/m/' + esc(m.id) + '"><div class="grow"><strong>' + esc(m.title) + '</strong><span class="tiny">' + new Date(m.date * 1000).toLocaleDateString() + ' · ' + esc(teamName(mine)) + ' · ' + res + '</span><span class="small">' + esc(x.line || 'Did not bat or bowl') + '</span>' + (won.length ? '<span class="tiny">' + esc(won.join(' · ')) + '</span>' : '') + '</div>' +
-        (d === null ? '' : '<span class="metric"><b class="' + (d >= 0 ? 'pos' : 'neg') + '">' + (d >= 0 ? '+' : '') + fmt(d, 1) + '</b><small>impact ' + fmt(x.impact, 1) + '</small></span>') + '</a>';
+      return '<a class="item" href="#/m/' + esc(m.id) + '"><div class="grow"><strong>' + esc(m.title) + '</strong><span class="tiny"><span class="res-tag ' + res.toLowerCase() + '">' + res + '</span>' + new Date(m.date * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' · ' + esc(teamName(mine)) + '</span><span class="small">' + esc(x.line || 'Did not bat or bowl') + '</span>' + (won.length ? '<span class="tiny">' + esc(won.join(' · ')) + '</span>' : '') + '</div>' +
+        (d === null ? '' : '<span class="metric"><b class="' + (d >= 0 ? 'pos' : 'neg') + '">' + (d >= 0 ? '+' : '') + fmt(d, 1) + '</b><small>imp ' + fmt(x.impact, 1) + '</small></span>') + '</a>';
     }).join('') + '</div></div>';
   }
   function editPlayerView(r) {
@@ -1257,9 +1410,12 @@
 
   // ---------- Teams ----------
   function teamsView() {
-    const add = canManage() ? '<a class="btn full" href="#/edit-team">＋ New team</a>' : '';
-    if (!teams().length) return add + empty('No teams yet', canManage() ? 'Create a team and choose its roster from your players.' : 'Teams the club creates will appear here.');
-    return add + teams().map(t => '<' + (canManage() ? 'a href="#/edit-team/' + esc(t.id) + '"' : 'div') + ' class="card" style="text-decoration:none;color:inherit"><div class="row">' + badge(t) + '<div class="grow"><h3>' + esc(t.name) + '</h3><div class="tiny">' + t.playerIDs.length + ' players</div></div>' + (canManage() ? '<span class="chev">›</span>' : '') + '</div><div class="tiny">' + t.playerIDs.map(id => esc(name(id))).join(' · ') + '</div></' + (canManage() ? 'a' : 'div') + '>').join('');
+    if (!teams().length) return empty('No teams yet', canManage() ? 'Create a team and choose its roster from your players.' : 'Teams the club creates will appear here.', canManage() ? '<div style="margin-top:14px"><a class="btn" href="#/edit-team">' + ic('plus') + 'New team</a></div>' : '');
+    return teams().map(t => {
+      const regs = t.playerIDs.filter(id => { const p = player(id); return p && isRegular(p); }).length;
+      const preview = t.playerIDs.slice(0, 6).map(id => esc(name(id))).join(' · ') + (t.playerIDs.length > 6 ? ' · +' + (t.playerIDs.length - 6) + ' more' : '');
+      return '<' + (canManage() ? 'a href="#/edit-team/' + esc(t.id) + '"' : 'div') + ' class="card tight"><div class="row">' + badge(t) + '<div class="grow"><h3>' + esc(t.name) + '</h3><div class="tiny">' + t.playerIDs.length + ' player' + (t.playerIDs.length === 1 ? '' : 's') + (regs ? ' · ' + regs + ' regular' + (regs === 1 ? '' : 's') : '') + '</div></div>' + (canManage() ? ic('chev', 'chev') : '') + '</div>' + (preview ? '<div class="tiny">' + preview + '</div>' : '') + '</' + (canManage() ? 'a' : 'div') + '>';
+    }).join('');
   }
   function editTeamView(r) {
     if (!canManage()) return empty('Admins only', 'Ask an admin to edit teams.');
@@ -1308,17 +1464,21 @@
       '<div class="row wrap"><button class="btn small" type="submit">Save</button>' + switcher + '<button class="btn danger small" type="button" data-act="delete-club">Delete club</button></div></form>';
   }
   function clubView() {
-    const [label] = syncLabel();
-    let html = clubCard() + '<div class="card"><div class="eyebrow">Your access</div><div class="row between"><div><h3>' + esc(ROLE_NAMES[S.role] || S.role) + '</h3><div class="tiny">' + esc(S.email || 'Signed in with an access key') + '</div></div><span class="pill">' + esc(label) + '</span></div>' +
+    const [label] = syncLabel(), theme = getTheme();
+    const themeBar = '<div class="segment" role="radiogroup" aria-label="Appearance">' + [['auto', 'System'], ['light', 'Light'], ['dark', 'Dark']].map(([k, t]) =>
+      '<button type="button" class="' + (theme === k ? 'on' : '') + '" data-act="set-theme" data-v="' + k + '">' + t + '</button>').join('') + '</div>';
+    let html = clubCard() + '<div class="card"><div class="eyebrow">Account &amp; appearance</div><div class="row between"><div><h3>' + esc(ROLE_NAMES[S.role] || S.role) + '</h3><div class="tiny">' + esc(S.email || 'Signed in with an access key') + '</div></div><span class="pill">' + esc(label) + '</span></div>' +
       (ui.issue ? '<div class="alert">' + esc(ui.issue) + '</div>' : '') +
-      '<div class="tiny">Server: ' + esc(location.host) + ' · revision ' + S.state.revision + (ui.lastSynced ? ' · checked ' + new Date(ui.lastSynced).toLocaleTimeString() : '') + '</div>' +
-      '<div class="row wrap"><button class="btn soft small" data-act="sync-now">↻ Sync now</button><button class="btn plain small" data-act="export">Download backup</button><button class="btn plain small" data-act="reload-server">Load server copy</button></div>' +
-      (ui.expired ? '<button class="btn full" data-act="sign-out">Sign in again</button>' : '<button class="btn danger small" data-act="sign-out">Sign out</button>') +
-      (S.email ? '<button class="btn plain small" data-act="delete-account">Delete my account</button>' : '') + '</div>';
+      themeBar +
+      '<div class="row wrap" style="gap:8px"><button class="btn soft small" data-act="sync-now">' + ic('refresh') + 'Sync</button><button class="btn plain small" data-act="export">Backup</button><button class="btn plain small" data-act="reload-server">Reload server</button>' +
+      (ui.expired ? '<button class="btn small" data-act="sign-out">Sign in again</button>' : '<button class="btn danger small" data-act="sign-out">Sign out</button>') + '</div>' +
+      '<div class="tiny">Rev ' + S.state.revision + (ui.lastSynced ? ' · synced ' + new Date(ui.lastSynced).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '') + (S.email ? ' · <a href="#" data-act="delete-account" style="color:var(--danger)">Delete account</a>' : '') + '</div></div>';
     html += notifyCard();
-    html += '<div class="card"><div class="eyebrow">Install on your phone</div><div class="tiny">iPhone: open this page in Safari → Share → <b>Add to Home Screen</b>. Android: browser menu → <b>Install app</b>. It opens full screen and keeps working offline; scores sync when you reconnect.</div></div>';
     if (S.role === 'owner') html += keysCard() + membersCard();
-    html += '<div class="card"><div class="eyebrow">Privacy</div><div class="tiny">Phone numbers are visible only to the club’s owners and admins. Public score links show names and match stats only. This browser keeps a copy of the club data for offline scoring, and a random device code so the club owner can see how many devices use each key (no location or device details). Sign out on shared computers.</div></div>';
+    html += '<details class="disclose card"><summary>Install on phone &amp; privacy</summary><div class="disclose-body">' +
+      '<div class="tiny"><b>Install:</b> iPhone Safari → Share → Add to Home Screen. Android → Install app. Runs full screen and scores offline.</div>' +
+      '<div class="tiny"><b>Privacy:</b> Phone numbers are visible only to owners and admins. Public score links show names and stats only. A local copy stays in this browser for offline scoring; sign out on shared computers.</div>' +
+      '</div></details>';
     return html + CREDIT;
   }
   // Device counts from the server: how many browsers have used a key or member sign-in, and how many have the app open.
@@ -1498,9 +1658,6 @@
     }
     return html + '<button class="btn full" data-act="rep-go"' + (ready ? '' : ' disabled') + '>Review change…</button>';
   }
-  function deleteMatchButton(m) {
-    return (canScoreMatch(m) && (m.status !== 'completed' || canManage()) ? '<a class="btn soft full" href="#/squads/' + esc(m.id) + '">✎ Edit squads</a>' : '') + (canManage() && !elsewhereOf(m) ? '<button class="btn full danger-text" data-act="delete-match" data-id="' + esc(m.id) + '">🗑 Delete this match</button>' : '');
-  }
   function deleteMatch(id) {
     const m = match(id); if (!m) return;
     const balls = m.innings.reduce((n, i) => n + i.events.length, 0);
@@ -1542,8 +1699,8 @@
       '<div class="card"><div class="eyebrow">Retire a batter</div>' + (crease.length ? crease.map(p => '<div class="row between"><span>' + esc(name(p)) + '</span><div class="row"><button class="btn soft small" data-act="retire" data-id="' + id + '" data-player="' + esc(p) + '" data-hurt="1">Retire · can return</button><button class="btn danger small" data-act="retire" data-id="' + id + '" data-player="' + esc(p) + '" data-hurt="0">Retired out</button></div></div>').join('') : '<div class="tiny">No batter at the crease.</div>') + '<div class="tiny">A retired-hurt batter can return later from Next batter.</div></div>' +
       '<div class="card"><div class="eyebrow">Wicketkeeper · now ' + esc(E.keeperID(inn) ? name(E.keeperID(inn)) : 'not set') + '</div><div class="chips">' + keepers.map(p => '<button class="chip ' + (E.keeperID(inn) === p ? 'on' : '') + '" data-act="keeper" data-id="' + id + '" data-player="' + esc(p) + '">' + esc(name(p)) + '</button>').join('') + '</div></div>' +
       injuredCard(m, inn) +
-      '<button class="btn soft full" data-act="replace" data-id="' + id + '">✎ Fix wrong batter or bowler…</button>' +
-      '<button class="btn soft full" data-act="swap" data-id="' + id + '">⇄ Swap batters’ ends</button>' +
+      '<button class="btn soft full" data-act="replace" data-id="' + id + '">' + ic('edit') + 'Fix wrong batter or bowler…</button>' +
+      '<button class="btn soft full" data-act="swap" data-id="' + id + '">' + ic('swap') + 'Swap batters’ ends</button>' +
       '<button class="btn danger full" data-act="end-innings" data-id="' + id + '">' + (m.innings.length === 1 ? 'End first innings' : 'End match') + '</button>';
   }
 
@@ -1623,6 +1780,13 @@
     'sync-status': () => { if (S.conflict || ui.expired || ui.issue) location.hash = '#/club'; else sync(); },
     'sync-now': () => { ui.issue = null; sync(); },
     'refresh-devices': () => { ui.keys = ui.members = null; render(); },
+    'set-theme': d => { applyTheme(d.v); render(); },
+    'toggle-mfilters': () => { ui.mFiltersOpen = !ui.mFiltersOpen; render(); },
+    'mf-unset': d => { if (ui.matchFilter) delete ui.matchFilter[d.k]; render(); },
+    'toggle-pfilters': () => { ui.pFiltersOpen = !ui.pFiltersOpen; const dr = $('pf-drawer'); if (dr) { dr.hidden = !ui.pFiltersOpen; filterPlayers(); } else render(); },
+    'pf-unset': d => { if (ui.playerFilter) delete ui.playerFilter[d.k]; const sel = document.querySelector('select[data-pf="' + d.k + '"]'); if (sel) sel.value = ''; filterPlayers(); },
+    psort: d => { ui.playerSort = d.k || ''; render(); },
+    'pick-venue': d => { ui.form.venue = d.v || ''; render(); },
     'push-on': () => pushOn(),
     'push-off': () => pushOff(),
     'push-test': () => pushTest(),
@@ -1654,13 +1818,13 @@
     toss: d => {
       const m = match(d.id); if (!m) return;
       const cur = E.toss(m, teamName) || {}, pick = ui.tossPick = Object.assign(ui.tossPick && ui.tossPick.id === d.id ? ui.tossPick : { id: d.id, winner: cur.winnerID, decision: cur.decision }, { [d.k]: d.v });
-      if (pick.winner && pick.decision) { if (updateMatch(d.id, x => E.setToss(x, pick.winner, pick.decision, teamName))) { ui.tossPick = null; ui.form = {}; } }
+      if (pick.winner && pick.decision) { if (updateMatch(d.id, x => E.setToss(x, pick.winner, pick.decision, teamName))) { ui.tossPick = null; ui.form = {}; return; } }
       render();
     },
-    pick: d => { ui.form[d.field] = ui.form[d.field] === d.id ? '' : d.id; render(); },
+    pick: d => { ui.form[d.field] = d.field === 'decision' ? d.id : (ui.form[d.field] === d.id ? '' : d.id); render(); },
     toggle: (d, el) => { ui.form[d.field] = el.checked; },
-    begin: d => { const f = ui.form; if (updateMatch(d.id, m => { E.beginInnings(m, f.striker, f.nonStriker, f.bowler); if (f.keeper) E.changeKeeper(m, f.keeper); })) ui.form = {}; render(); },
-    next: d => { const f = ui.form; if (updateMatch(d.id, m => { const i = E.currentInnings(m); if (d.batter === '1') E.selectBatter(m, f.next, !i.strikerID); else E.selectBowler(m, f.next); })) ui.form = {}; render(); },
+    begin: d => { const f = ui.form; if (updateMatch(d.id, m => { E.beginInnings(m, f.striker, f.nonStriker, f.bowler); if (f.keeper) E.changeKeeper(m, f.keeper); })) { ui.form = {}; render(); } },
+    next: d => { const f = ui.form; if (updateMatch(d.id, m => { const i = E.currentInnings(m); if (d.batter === '1') E.selectBatter(m, f.next, !i.strikerID); else E.selectBowler(m, f.next); })) { ui.form = {}; render(); } },
     runs: d => scored(d.id, { batRuns: Number(d.runs) }),
     swap: d => { closeSheet(); confirmSheet('Swap the batters’ ends?', 'Use this to correct the strike after a run out.', 'Swap ends', () => updateMatch(d.id, E.swapStrike)); },
     undo: d => undoBall(d.id),
@@ -1792,7 +1956,6 @@
   }
   document.addEventListener('pointerup', () => endDrag(true));
   document.addEventListener('pointercancel', () => endDrag(false));
-  document.addEventListener('toggle', e => { const g = e.target.dataset && e.target.dataset.group; if (g) ui.form['open_' + g] = e.target.open; }, true);
   document.addEventListener('input', fieldChanged);
   document.addEventListener('change', fieldChanged);
   document.addEventListener('submit', async e => {
@@ -1925,15 +2088,14 @@
     let body;
     if (st === 'checking') body = '<div class="tiny">Checking this device…</div>';
     else if (st !== 'ok') body = '<div class="tiny">' + esc(pushHelp(st)) + '</div>';
-    else body = (p.subscribed ? '<div class="row between"><b class="pos">On for this device</b><button class="btn plain small" data-act="push-off">Turn off</button></div>' : '<button class="btn full" data-act="push-on"' + (p.busy ? ' disabled' : '') + '>🔔 Turn on live notifications</button>') +
-      '<div class="list">' + PUSH_KINDS.map(([k, t, d]) => '<label class="item check"><input type="checkbox" data-act="push-pref" data-id="' + k + '"' + (p.prefs[k] ? ' checked' : '') + '><div class="grow"><strong>' + t + '</strong><span class="tiny">' + d + '</span></div></label>').join('') + '</div>' +
-      (p.subscribed ? '<button class="btn soft small" data-act="push-test">Send a test notification</button>' : '');
-    return '<div class="card"><div class="eyebrow">Notifications</div><div class="tiny">Live scores for every ' + esc(clubName()) + ' match, with the batters’ runs and the bowler’s figures, sent to this phone as they happen.</div>' + body + '</div>';
+    else body = (p.subscribed ? '<div class="row between"><b class="pos">On for this device</b><div class="row" style="gap:6px"><button class="btn soft small" data-act="push-test">Test</button><button class="btn plain small" data-act="push-off">Turn off</button></div></div>' : '<button class="btn full" data-act="push-on"' + (p.busy ? ' disabled' : '') + '>' + ic('bell') + 'Turn on live notifications</button>') +
+      '<details class="disclose"><summary>Notification events</summary><div class="disclose-body"><div class="list">' + PUSH_KINDS.map(([k, t, d]) => '<label class="item check"><input type="checkbox" data-act="push-pref" data-id="' + k + '"' + (p.prefs[k] ? ' checked' : '') + '><div class="grow"><strong>' + t + '</strong><span class="tiny">' + d + '</span></div></label>').join('') + '</div></div></details>';
+    return '<div class="card"><div class="eyebrow">Notifications</div><div class="tiny">Live scores for ' + esc(clubName()) + ' matches sent to this device.</div>' + body + '</div>';
   }
   // On a live match: a one-tap way in, until this device has notifications on.
   function pushPrompt(m) {
     if (!['scheduled', 'live', 'inningsBreak'].includes(m.status) || ui.push.subscribed || ['unsupported', 'checking'].includes(ui.push.state)) return '';
-    return ui.push.state === 'ok' ? '<button class="btn soft full" data-act="push-on">🔔 Get live notifications for this match</button>' : '<div class="tiny">🔔 ' + esc(pushHelp(ui.push.state)) + '</div>';
+    return ui.push.state === 'ok' ? '<button class="btn soft full" data-act="push-on">' + ic('bell') + 'Get live notifications for this match</button>' : '<div class="tiny">' + esc(pushHelp(ui.push.state)) + '</div>';
   }
   async function pushTest() {
     try { const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); if (!sub) throw new Error('Turn notifications on first.'); const r = await call('pushSubscribe', { subscription: sub.toJSON(), prefs: ui.push.prefs, test: true }); toast(r.test === 'ok' ? 'Test sent. It should arrive in a few seconds.' : 'The push service did not accept the test. Turn notifications off and on again.', r.test === 'ok'); }
