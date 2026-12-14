@@ -2,11 +2,11 @@
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#132520">
+<meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#0f261f">
 <title>Crease · Live cricket</title>
 <style>
-:root{color-scheme:dark;--green:#5ec99e;--deep:#132520;--deep-2:#1c352d;--ink:#eff1ef;--muted:#8e9794;--paper:#0d1011;--surface:#161a1c;--surface-2:#1f2427;--lime:#daf280;--border:#252b2e;--soft-ink:#c2d2cb;--danger:#ff9b85}
-html[data-theme="light"]{color-scheme:light;--green:#147a5e;--deep:#132822;--deep-2:#1a362e;--ink:#161b19;--muted:#646d69;--paper:#f4f5f2;--surface:#ffffff;--surface-2:#f0f2ee;--lime:#d9f378;--border:#e4e7e2;--danger:#c13f2d}
+:root{color-scheme:dark;--green:#60cfa2;--deep:#0e231c;--deep-2:#17382d;--tab-on:#1c3d32;--ink:#eef3f0;--muted:#8a9992;--paper:#0b100e;--surface:#131a17;--surface-2:#1b2420;--lime:#e1f784;--border:#23302a;--soft-ink:#c0d4cb;--danger:#ff9480}
+html[data-theme="light"]{color-scheme:light;--green:#127a5b;--deep:#0f261f;--deep-2:#193d31;--tab-on:#133228;--ink:#131c18;--muted:#5d6a64;--paper:#f4f6f3;--surface:#ffffff;--surface-2:#edf1ed;--lime:#daf479;--border:#dfe5df;--danger:#c43f2d}
 *{box-sizing:border-box}
 body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
 button{font:inherit;cursor:pointer}
@@ -27,7 +27,7 @@ h2{font-size:17px;font-weight:750;margin:0;letter-spacing:-.015em}
 .pill.live{background:color-mix(in srgb,var(--green) 16%,var(--surface));color:var(--green);border-color:color-mix(in srgb,var(--green) 35%,transparent)}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
 .pill.live:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;animation:pulse 1.6s ease-in-out infinite}
-.hero{background:linear-gradient(155deg,var(--deep-2) 0%,var(--deep) 100%);border:1px solid rgba(255,255,255,.07);border-radius:24px;color:#fff;padding:22px;position:relative;overflow:hidden}
+.hero{background:radial-gradient(circle at 92% 6%,rgba(218,244,121,.13),transparent 52%),linear-gradient(150deg,var(--deep-2) 0%,var(--deep) 78%);border:1px solid rgba(218,244,121,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 10px 28px -12px rgba(10,30,23,.4);border-radius:24px;color:#fff;padding:22px;position:relative;overflow:hidden}
 .hero:before{content:"";position:absolute;right:-75px;top:-115px;width:260px;height:260px;border:30px solid rgba(255,255,255,.04);border-radius:50%;pointer-events:none}
 .hero .eyebrow{color:var(--soft-ink)}
 .teams{display:grid;gap:14px}
@@ -50,7 +50,7 @@ h2{font-size:17px;font-weight:750;margin:0;letter-spacing:-.015em}
 .refresh{margin-left:auto;background:none;border:0;color:var(--green);font-size:12px;font-weight:700;padding:4px 6px}
 .tabs{display:flex;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:3px;gap:3px;margin-bottom:16px}
 .tabs button{flex:1 1 0;min-width:0;border:0;background:none;padding:9px 4px;border-radius:11px;color:var(--muted);font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tabs button.active{background:var(--deep);color:#fff}
+.tabs button.active{background:var(--tab-on);color:#fff;box-shadow:0 1px 3px rgba(0,0,0,.14)}
 .grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px;align-items:start}
 .stack{display:grid;gap:14px}
 .card{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:18px;overflow:hidden}

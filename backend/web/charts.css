@@ -13,7 +13,7 @@
 .worm .cross{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 2}.worm .axis.strong{font-weight:700}
 .worm polyline.ink{stroke:var(--ink);stroke-width:2}.worm .wash{fill:var(--k0);opacity:.16;stroke:none}.worm .wash.s1{fill:var(--k1)}
 .worm .bar{fill:var(--k0);opacity:.92}.worm .bar.s1{fill:var(--k1)}
-.worm .readout{min-height:2.2em;background:var(--surface-2,var(--canvas));border-radius:10px;padding:7px 10px;color:var(--ink);font-weight:550}
+.worm .readout{min-height:2.2em;background:var(--surface-2,var(--canvas));border:1px solid var(--border);border-radius:11px;padding:7px 11px;color:var(--ink);font-weight:550}
 .worm details summary{cursor:pointer}.worm details table{margin-top:8px}
 .worm table.phases td{vertical-align:top}
 .career{--k0:var(--green)}
