@@ -154,6 +154,8 @@ test('built web app and public scorecard bundles are valid, complete, and match 
   assert.ok(appHtml.includes('data-theme="dark"') && appHtml.includes('data-theme="light"'), 'light/dark theme selectors present');
   assert.ok(appHtml.includes('.crease-strip') && appHtml.includes('.hero-kpis') && appHtml.includes('.sortpill'), 'simplified UI CSS classes present');
   assert.ok(appHtml.includes('.mcard-row .tscore{margin-left:auto'), 'match card score stays pinned to right');
+  assert.ok(appHtml.includes('.searchwrap{display:flex;align-items:center'), 'search box uses flex layout so icon never overlaps input');
+  assert.ok(appHtml.indexOf('input[type=text],input[type=search]') < appHtml.indexOf('.searchwrap input[type=search]'), 'base input styles precede searchwrap override');
 
   const appJsRes = await worker.fetch(new Request('https://crease.example/app/app.js?v=' + scriptVer[1]), env);
   assert.equal(appJsRes.status, 200);

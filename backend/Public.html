@@ -2,13 +2,13 @@
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#0f261f">
+<meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#0b2b20">
 <title>Crease · Live cricket</title>
 <style>
-:root{color-scheme:dark;--green:#60cfa2;--deep:#0e231c;--deep-2:#17382d;--tab-on:#1c3d32;--ink:#eef3f0;--muted:#8a9992;--paper:#0b100e;--surface:#131a17;--surface-2:#1b2420;--lime:#e1f784;--border:#23302a;--soft-ink:#c0d4cb;--danger:#ff9480}
-html[data-theme="light"]{color-scheme:light;--green:#127a5b;--deep:#0f261f;--deep-2:#193d31;--tab-on:#133228;--ink:#131c18;--muted:#5d6a64;--paper:#f4f6f3;--surface:#ffffff;--surface-2:#edf1ed;--lime:#daf479;--border:#dfe5df;--danger:#c43f2d}
+:root{color-scheme:dark;--green:#4be3a8;--deep:#0a251c;--deep-2:#144937;--tab-on:linear-gradient(135deg,#1d6e52 0%,#113d2e 100%);--ink:#ecf7f2;--muted:#84a396;--paper:#07110e;--paper-glow:radial-gradient(ellipse 90% 36% at 50% -10%,rgba(75,227,168,.14),transparent 68%);--surface:#0e1c17;--surface-2:#152922;--lime:#dcff66;--border:#1d362c;--soft-ink:#b4d8c8;--danger:#ff8573}
+html[data-theme="light"]{color-scheme:light;--green:#0d8a62;--deep:#0b2b20;--deep-2:#124d39;--tab-on:linear-gradient(135deg,#0f7f5c 0%,#0d4635 100%);--ink:#0f1f19;--muted:#4e655b;--paper:#eef4ef;--paper-glow:radial-gradient(ellipse 90% 38% at 50% -10%,rgba(13,138,98,.13),transparent 70%);--surface:#ffffff;--surface-2:#e5f0e9;--lime:#d4f758;--border:#d2e2d8;--danger:#d63c2c}
 *{box-sizing:border-box}
-body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+body{margin:0;min-height:100%;background:var(--paper);background-image:var(--paper-glow);background-attachment:fixed;color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
 button{font:inherit;cursor:pointer}
 header{background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:5}
 .brand{max-width:960px;margin:auto;padding:12px 18px;display:flex;align-items:center;gap:11px}
@@ -27,7 +27,7 @@ h2{font-size:17px;font-weight:750;margin:0;letter-spacing:-.015em}
 .pill.live{background:color-mix(in srgb,var(--green) 16%,var(--surface));color:var(--green);border-color:color-mix(in srgb,var(--green) 35%,transparent)}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
 .pill.live:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;animation:pulse 1.6s ease-in-out infinite}
-.hero{background:radial-gradient(circle at 92% 6%,rgba(218,244,121,.13),transparent 52%),linear-gradient(150deg,var(--deep-2) 0%,var(--deep) 78%);border:1px solid rgba(218,244,121,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 10px 28px -12px rgba(10,30,23,.4);border-radius:24px;color:#fff;padding:22px;position:relative;overflow:hidden}
+.hero{background:radial-gradient(circle at 92% 6%,rgba(220,255,102,.22),transparent 54%),radial-gradient(circle at 10% 100%,rgba(75,227,168,.16),transparent 50%),linear-gradient(148deg,var(--deep-2) 0%,var(--deep) 78%);border:1px solid rgba(220,255,102,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 14px 32px -12px rgba(8,40,29,.45);border-radius:24px;color:#fff;padding:22px;position:relative;overflow:hidden}
 .hero:before{content:"";position:absolute;right:-75px;top:-115px;width:260px;height:260px;border:30px solid rgba(255,255,255,.04);border-radius:50%;pointer-events:none}
 .hero .eyebrow{color:var(--soft-ink)}
 .teams{display:grid;gap:14px}
