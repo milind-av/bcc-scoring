@@ -687,13 +687,19 @@
     return body + saved;
   }
   const refreshSquadChance = () => { const el = $('squad-chance'); if (el) el.innerHTML = squadChanceCard(); };
+  const shortPerson = n => {
+    const parts = String(n || '').replace(/\(.*?\)/g, '').trim().split(/\s+/).filter(Boolean);
+    return parts.length > 1 ? parts[0] + ' ' + parts[parts.length - 1][0].toUpperCase() + '.' : (parts[0] || '');
+  };
   // A match in the list, from its summary.
   function matchCard(m) {
     const win = E.summaryWinner(m);
     const rows = [m.teamAID, m.teamBID].map(id => {
       const inn = m.score.find(x => x[0] === id), t = team(id);
+      const captID = E.captain(m, id), capt = captID && player(captID) ? shortPerson(player(captID).name) : '';
       const cls = win ? (win === id ? ' winner' : ' loser') : '';
-      return '<div class="mcard-row' + cls + '">' + badge(t, 34) + '<div class="tname">' + esc(teamName(id)) + '</div>' +
+      return '<div class="mcard-row' + cls + '">' + badge(t, 34) +
+        '<div class="tinfo"><div class="tname">' + esc(teamName(id)) + '</div>' + (capt ? '<div class="tcapt">' + esc(capt) + ' (c)</div>' : '') + '</div>' +
         (inn ? '<div class="tscore">' + inn[1] + '/' + inn[2] + '<small>' + E.overs(inn[3]) + ' ov</small></div>' : '<span class="tiny">Yet to bat</span>') + '</div>';
     }).join('');
     const need = E.summaryNeed(m), foot = m.status === 'completed' ? E.summaryResult(m, teamName) : need ? 'Need ' + need.runs + ' from ' + need.balls + ' balls' : m.tossNote;
