@@ -147,14 +147,20 @@ test('built web app and public scorecard bundles are valid, complete, and match 
   assert.equal(appHtmlRes.status, 200);
   const appHtml = await appHtmlRes.text();
   assert.ok(!appHtml.includes('/*__CHARTS_CSS__*/'), 'charts CSS inlined into app.html');
+  assert.ok(!appHtml.includes('__VERSION__'), 'version placeholder replaced in app.html');
+  const scriptVer = appHtml.match(/<script src="\/app\/app\.js\?v=([a-f0-9]{12})"><\/script>/);
+  assert.ok(scriptVer, 'app.html version-pins app.js to prevent HTML/JS cache mismatch');
+  assert.equal(appHtmlRes.headers.get('cache-control'), 'no-store', 'app.html is never served stale');
   assert.ok(appHtml.includes('data-theme="dark"') && appHtml.includes('data-theme="light"'), 'light/dark theme selectors present');
   assert.ok(appHtml.includes('.crease-strip') && appHtml.includes('.hero-kpis') && appHtml.includes('.sortpill'), 'simplified UI CSS classes present');
+  assert.ok(appHtml.includes('.mcard-row .tscore{margin-left:auto'), 'match card score stays pinned to right');
 
-  const appJsRes = await worker.fetch(new Request('https://crease.example/app/app.js'), env);
+  const appJsRes = await worker.fetch(new Request('https://crease.example/app/app.js?v=' + scriptVer[1]), env);
   assert.equal(appJsRes.status, 200);
+  assert.match(appJsRes.headers.get('cache-control') || '', /immutable/, 'versioned app.js is immutably cached');
   const appJs = await appJsRes.text();
   assert.doesNotThrow(() => new Function(appJs), 'bundled /app/app.js parses cleanly as valid JS');
-  assert.ok(appJs.includes('inningsBreakdown') && appJs.includes('creaseStrip') && appJs.includes('matchOptionsCard') && appJs.includes('standingPools'), 'new UI & performance helpers bundled');
+  assert.ok(appJs.includes('inningsBreakdown') && appJs.includes('creaseStrip') && appJs.includes('matchOptionsCard') && appJs.includes('standingPools') && appJs.includes('shortPerson'), 'new UI & performance helpers bundled');
 
   const pubRes = await worker.fetch(new Request('https://crease.example/?match=1&token=abc'), env);
   assert.equal(pubRes.status, 200);
