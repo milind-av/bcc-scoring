@@ -560,8 +560,8 @@ export function serveApp(request,env){
   if(pathname==='/app')return Response.redirect(new URL('/app/',request.url).href,301);
   const base={'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow, noarchive','Strict-Transport-Security':'max-age=31536000; includeSubDomains'};
   const send=(body,type,extra)=>new Response(request.method==='HEAD'?null:body,{headers:{...base,'Content-Type':type,'Cache-Control':'no-cache',...extra}});
-  if(pathname==='/app/'||pathname==='/app/index.html')return send(webapp.html.replace('__GOOGLE_WEB_CLIENT_ID__',escapeAttr(env.GOOGLE_WEB_CLIENT_ID)),'text/html; charset=utf-8',{'Content-Security-Policy':appCSP,'Cross-Origin-Opener-Policy':'same-origin-allow-popups','Permissions-Policy':'geolocation=(), camera=(), microphone=()'});
-  if(pathname==='/app/app.js')return send(webapp.js,'text/javascript; charset=utf-8',{ETag:'"'+webapp.version+'"'});
+  if(pathname==='/app/'||pathname==='/app/index.html')return send(webapp.html.replace('__GOOGLE_WEB_CLIENT_ID__',escapeAttr(env.GOOGLE_WEB_CLIENT_ID)),'text/html; charset=utf-8',{'Cache-Control':'no-store','Content-Security-Policy':appCSP,'Cross-Origin-Opener-Policy':'same-origin-allow-popups','Permissions-Policy':'geolocation=(), camera=(), microphone=()'});
+  if(pathname==='/app/app.js')return send(webapp.js,'text/javascript; charset=utf-8',{ETag:'"'+webapp.version+'"',...(new URL(request.url).searchParams.get('v')===webapp.version?{'Cache-Control':'public, max-age=31536000, immutable'}:{})});
   if(pathname==='/app/sw.js')return send(webapp.sw,'text/javascript; charset=utf-8',{'Service-Worker-Allowed':'/app/'});
   if(pathname==='/app/manifest.webmanifest')return send(webapp.manifest,'application/manifest+json');
   if(pathname==='/app/icon.png')return send(iconBytes,'image/png',{'Cache-Control':'public, max-age=86400'});

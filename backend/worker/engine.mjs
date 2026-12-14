@@ -42,14 +42,28 @@ const module = { exports: {} };
     }
   }
 
-  // Innings helpers
-  const runs = i => i.events.reduce((n, e) => n + total(e.delivery), 0);
-  const wickets = i => i.events.filter(e => e.delivery.wicket).length + i.retirements.filter(r => !r.hurt).length;
-  const legalBalls = i => i.events.filter(e => isLegal(e.delivery.extra)).length;
+  // Innings helpers (single-pass loops to avoid intermediate array allocations on hot scoring paths)
+  function runs(i) { let n = 0; for (let k = 0; k < i.events.length; k++) n += total(i.events[k].delivery); return n; }
+  function wickets(i) {
+    let n = 0;
+    for (let k = 0; k < i.events.length; k++) if (i.events[k].delivery.wicket) n++;
+    for (let k = 0; k < i.retirements.length; k++) if (!i.retirements[k].hurt) n++;
+    return n;
+  }
+  function legalBalls(i) { let n = 0; for (let k = 0; k < i.events.length; k++) if (isLegal(i.events[k].delivery.extra)) n++; return n; }
   const overs = balls => Math.floor(balls / 6) + '.' + (balls % 6);
-  const extras = i => i.events.reduce((n, e) => n + e.delivery.extraRuns + e.delivery.noBallByes, 0);
-  const runRate = i => { const b = legalBalls(i); return b ? runs(i) * 6 / b : 0; };
-  const dismissedIDs = i => new Set(i.events.map(e => e.delivery.dismissedPlayerID).filter(Boolean).concat(i.retirements.filter(r => !r.hurt).map(r => r.playerID)));
+  function extras(i) { let n = 0; for (let k = 0; k < i.events.length; k++) { const d = i.events[k].delivery; n += d.extraRuns + d.noBallByes; } return n; }
+  function runRate(i) {
+    let r = 0, b = 0;
+    for (let k = 0; k < i.events.length; k++) { const d = i.events[k].delivery; r += total(d); if (isLegal(d.extra)) b++; }
+    return b ? r * 6 / b : 0;
+  }
+  function dismissedIDs(i) {
+    const out = new Set();
+    for (let k = 0; k < i.events.length; k++) { const id = i.events[k].delivery.dismissedPlayerID; if (id) out.add(id); }
+    for (let k = 0; k < i.retirements.length; k++) if (!i.retirements[k].hurt) out.add(i.retirements[k].playerID);
+    return out;
+  }
   const keeperID = i => i.keeperChanges.length ? i.keeperChanges[i.keeperChanges.length - 1].playerID : null;
   function freeHit(i) {
     for (let n = i.events.length - 1; n >= 0; n--) {
@@ -66,22 +80,141 @@ const module = { exports: {} };
   }
   function currentOver(i) {
     let start = 0, balls = 0;
-    i.events.forEach((e, index) => {
-      if (isLegal(e.delivery.extra)) balls++;
-      if (balls > 0 && balls % 6 === 0 && isLegal(e.delivery.extra)) start = index + 1;
-    });
+    for (let index = 0; index < i.events.length; index++) {
+      if (isLegal(i.events[index].delivery.extra) && ++balls % 6 === 0) start = index + 1;
+    }
     return start === i.events.length ? i.events.slice(-6) : i.events.slice(start);
   }
   function batting(i, id) {
-    const faced = i.events.filter(e => e.strikerID === id);
-    const r = faced.reduce((n, e) => n + e.delivery.batRuns, 0), balls = faced.filter(e => e.delivery.extra !== 'wide').length;
-    return { runs: r, balls, fours: faced.filter(e => e.delivery.batRuns === 4).length, sixes: faced.filter(e => e.delivery.batRuns === 6).length, strikeRate: balls ? r * 100 / balls : 0 };
+    let r = 0, balls = 0, fours = 0, sixes = 0;
+    for (let k = 0; k < i.events.length; k++) {
+      const e = i.events[k];
+      if (e.strikerID !== id) continue;
+      const d = e.delivery;
+      r += d.batRuns;
+      if (d.extra !== 'wide') balls++;
+      if (d.batRuns === 4) fours++;
+      else if (d.batRuns === 6) sixes++;
+    }
+    return { runs: r, balls, fours, sixes, strikeRate: balls ? r * 100 / balls : 0 };
   }
   function bowling(i, id) {
-    const bowled = i.events.filter(e => e.bowlerID === id);
-    const r = bowled.reduce((n, e) => n + e.delivery.batRuns + (isLegal(e.delivery.extra) ? 0 : e.delivery.extraRuns), 0);
-    const balls = bowled.filter(e => isLegal(e.delivery.extra)).length;
-    return { balls, runs: r, wickets: bowled.filter(e => e.delivery.wicket && creditsBowler(e.delivery.wicket)).length, overs: overs(balls), economy: balls ? r * 6 / balls : 0 };
+    let r = 0, balls = 0, w = 0;
+    for (let k = 0; k < i.events.length; k++) {
+      const e = i.events[k];
+      if (e.bowlerID !== id) continue;
+      const d = e.delivery;
+      const leg = isLegal(d.extra);
+      r += d.batRuns + (leg ? 0 : d.extraRuns);
+      if (leg) balls++;
+      if (d.wicket && creditsBowler(d.wicket)) w++;
+    }
+    return { balls, runs: r, wickets: w, overs: overs(balls), economy: balls ? r * 6 / balls : 0 };
+  }
+  // Single-pass scorecard breakdown: batters, bowlers (with maidens), extras by type, fall of wickets, partnerships.
+  function inningsBreakdown(i) {
+    const batMap = new Map(), batOrder = [];
+    const ensureBat = id => {
+      if (!id) return null;
+      let b = batMap.get(id);
+      if (!b) { b = { id, runs: 0, balls: 0, fours: 0, sixes: 0, strikeRate: 0, dismissal: null, retirement: null }; batMap.set(id, b); batOrder.push(b); }
+      return b;
+    };
+    const bowlMap = new Map(), bowlOrder = [];
+    const ensureBowl = id => {
+      if (!id) return null;
+      let w = bowlMap.get(id);
+      if (!w) { w = { id, balls: 0, runs: 0, wickets: 0, maidens: 0, overs: '0.0', economy: 0 }; bowlMap.set(id, w); bowlOrder.push(w); }
+      return w;
+    };
+    const ext = { total: 0, wd: 0, nb: 0, b: 0, lb: 0 };
+    const fow = [], partnerships = [];
+    let totalRuns = 0, totalWkts = 0, legal = 0;
+    let curOver = -1, overBowler = null, overRuns = 0, overBalls = 0;
+    let part = null;
+
+    const flushOver = () => {
+      if (overBowler && overBalls === 6 && overRuns === 0) {
+        const w = bowlMap.get(overBowler);
+        if (w) w.maidens++;
+      }
+    };
+
+    for (let k = 0; k < i.events.length; k++) {
+      const e = i.events[k], d = e.delivery, leg = isLegal(d.extra);
+      const sb = ensureBat(e.strikerID); ensureBat(e.nonStrikerID);
+      const bw = ensureBowl(e.bowlerID);
+      const t = total(d);
+      totalRuns += t;
+
+      // Batting
+      if (sb) {
+        sb.runs += d.batRuns;
+        if (d.extra !== 'wide') sb.balls++;
+        if (d.batRuns === 4) sb.fours++;
+        else if (d.batRuns === 6) sb.sixes++;
+      }
+
+      // Bowling & maidens
+      const oIdx = Math.floor(legal / 6);
+      if (oIdx !== curOver) { flushOver(); curOver = oIdx; overBowler = e.bowlerID; overRuns = 0; overBalls = 0; }
+      else if (overBowler !== e.bowlerID) overBowler = null;
+      const bwRuns = d.batRuns + (leg ? 0 : d.extraRuns);
+      if (bw) {
+        bw.runs += bwRuns;
+        if (leg) bw.balls++;
+        if (d.wicket && creditsBowler(d.wicket)) bw.wickets++;
+      }
+      overRuns += bwRuns;
+      if (leg) { overBalls++; legal++; }
+
+      // Extras breakdown
+      if (d.extra === 'wide') { ext.wd += d.extraRuns; ext.total += d.extraRuns; }
+      else if (d.extra === 'noBall') {
+        ext.nb += d.extraRuns; ext.total += d.extraRuns;
+        if (d.noBallByes) { if (d.noBallLegByes) ext.lb += d.noBallByes; else ext.b += d.noBallByes; ext.total += d.noBallByes; }
+      } else if (d.extra === 'bye') { ext.b += d.extraRuns; ext.total += d.extraRuns; }
+      else if (d.extra === 'legBye') { ext.lb += d.extraRuns; ext.total += d.extraRuns; }
+
+      // Partnerships
+      const pairKey = [e.strikerID, e.nonStrikerID].sort().join('|');
+      if (!part || part.key !== pairKey) {
+        part = { key: pairKey, batters: [e.strikerID, e.nonStrikerID], runs: 0, balls: 0, broken: false };
+        partnerships.push(part);
+      }
+      part.runs += t;
+      if (d.extra !== 'wide') part.balls++;
+
+      // Wickets & FoW
+      if (d.wicket) {
+        totalWkts++;
+        const outBat = ensureBat(d.dismissedPlayerID);
+        if (outBat) outBat.dismissal = { wicket: d.wicket, bowlerID: e.bowlerID, fielderID: d.fielding ? d.fielding.playerID : null };
+        fow.push({ wicket: totalWkts, runs: totalRuns, over: overs(legal), batterID: d.dismissedPlayerID });
+        part.broken = true;
+        part = null;
+      }
+    }
+    flushOver();
+
+    for (let k = 0; k < i.retirements.length; k++) {
+      const r = i.retirements[k];
+      if (!r.hurt) totalWkts++;
+      const rb = ensureBat(r.playerID);
+      if (rb) rb.retirement = r;
+    }
+    ensureBat(i.strikerID); ensureBat(i.nonStrikerID);
+
+    for (let k = 0; k < batOrder.length; k++) {
+      const b = batOrder[k];
+      b.strikeRate = b.balls ? b.runs * 100 / b.balls : 0;
+    }
+    for (let k = 0; k < bowlOrder.length; k++) {
+      const w = bowlOrder[k];
+      w.overs = overs(w.balls);
+      w.economy = w.balls ? w.runs * 6 / w.balls : 0;
+    }
+    return { batters: batOrder, bowlers: bowlOrder, extras: ext, fow, partnerships, runs: totalRuns, wickets: totalWkts, legalBalls: legal };
   }
 
   // Match helpers
@@ -649,9 +782,10 @@ const module = { exports: {} };
     return start;
   }
   function canFix(i, index) { return index >= firstFixable(i) && index < i.events.length; }
+  const deepClone = v => typeof structuredClone === 'function' ? structuredClone(v) : JSON.parse(JSON.stringify(v));
   // All-or-nothing: the replay runs on a copy, so a refused correction leaves the match exactly as it was.
   function rescore(m, eventID, input) {
-    const work = JSON.parse(JSON.stringify(m)), result = replayFrom(work, eventID, input);
+    const work = deepClone(m), result = replayFrom(work, eventID, input);
     Object.keys(m).forEach(k => delete m[k]); Object.assign(m, work);
     return result;
   }
@@ -661,7 +795,7 @@ const module = { exports: {} };
     const index = inn.events.findIndex(e => e.id === eventID);
     if (index < 0) fail('Only balls in the current innings can be corrected.');
     if (!canFix(inn, index)) fail('A wicket or retirement came after this ball, so it can’t be fixed in place. Undo back to it instead.');
-    const original = JSON.parse(JSON.stringify(inn)), originalStatus = m.status, old = original.events[index], edited = delivery(input);
+    const original = deepClone(inn), originalStatus = m.status, old = original.events[index], edited = delivery(input);
     if (Boolean(edited.wicket) !== Boolean(old.delivery.wicket) || (edited.wicket && edited.dismissedPlayerID !== old.delivery.dismissedPlayerID))
       fail('To add or remove a wicket, undo back to that ball instead.');
     const len = original.events.length;
@@ -725,9 +859,9 @@ const module = { exports: {} };
   }
 
   const api = { ScoringError, rescore, ballNumber, canFix, firstFixable, EXTRAS, DISMISSALS, FIELDING, uuid, isLegal, delivery, total, completedRuns, label,
-    runs, wickets, legalBalls, overs, extras, runRate, dismissedIDs, keeperID, freeHit, lastOverBowlerID, currentOver, batting, bowling,
+    runs, wickets, legalBalls, overs, extras, runRate, dismissedIDs, keeperID, freeHit, lastOverBowlerID, currentOver, batting, bowling, inningsBreakdown,
     currentInnings, roster, captain, setToss, toss, setSquads, participants, transferRecord, target, maxWickets, ballsRemaining, runsRequired, requiredRate, otherTeam, result, newMatch, mapsLink,
-    bowlerOvers, bowlingLimit, bowlingLimitText, bowlingLimitReason, beginInnings, selectBatter, selectBowler, injuredBowler, overStart, swapStrike, score, changeKeeper, retire, endInnings, canUndo, undo, undoTarget, battersSoFar, overList, replaceBatter, replaceOverBowler, winnerID, statLine, awards, AWARD_TITLES, careerStats, careerCount, careerAdd, careerTotals, summary, summaryResult, summaryWinner, summaryNeed, overs };
+    bowlerOvers, bowlingLimit, bowlingLimitText, bowlingLimitReason, beginInnings, selectBatter, selectBowler, injuredBowler, overStart, swapStrike, score, changeKeeper, retire, endInnings, canUndo, undo, undoTarget, battersSoFar, overList, replaceBatter, replaceOverBowler, winnerID, statLine, awards, AWARD_TITLES, careerStats, careerCount, careerAdd, careerTotals, summary, summaryResult, summaryWinner, summaryNeed };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.BCCEngine = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 

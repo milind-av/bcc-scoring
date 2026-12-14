@@ -1,7 +1,8 @@
 /* Offline shell for the BCC web app. Network first, so a new deployment is used as soon as it is reachable;
  * the cached copy opens the app without a connection. API calls and club data are never cached here. */
 const CACHE = 'bcc-app-__VERSION__';
-const SHELL = ['/app/', '/app/app.js', '/app/manifest.webmanifest', '/app/icon.png'];
+const APP_JS = '/app/app.js?v=__VERSION__';
+const SHELL = ['/app/', APP_JS, '/app/manifest.webmanifest', '/app/icon.png'];
 self.addEventListener('install', event => { event.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('bcc-app-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
@@ -9,8 +10,8 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.origin !== location.origin || !url.pathname.startsWith('/app/')) return;
-  const key = url.pathname === '/app/index.html' ? '/app/' : url.pathname;
-  event.respondWith(fetch(event.request).then(response => {
+  const key = url.pathname === '/app/index.html' ? '/app/' : url.pathname + url.search;
+  event.respondWith(fetch(event.request, { cache: 'no-cache' }).then(response => {
     if (response.ok && SHELL.includes(key)) { const copy = response.clone(); caches.open(CACHE).then(c => c.put(key, copy)); }
     return response;
   }).catch(() => caches.match(key).then(hit => hit || caches.match('/app/'))));

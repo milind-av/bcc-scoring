@@ -28,9 +28,10 @@ console.log('Built shared validation, analytics, sync and scorecard for Cloudfla
 // Browser scoring app served by the same Worker at /app/. Analytics.gs is bundled so web ratings match the server and iPhone.
 const crypto=require('node:crypto');
 const js=analytics+'\n'+fs.readFileSync(web+'engine.js','utf8')+'\n'+chartsJS+'\n'+syncJS+'\n'+fs.readFileSync(web+'app.js','utf8');
-const appHTML=fs.readFileSync(web+'app.html','utf8').replace('/*__CHARTS_CSS__*/',()=>chartsCSS),icon=fs.readFileSync(root+'/BCC-AppIcon.png');
-const version=crypto.createHash('sha256').update(js+appHTML).digest('hex').slice(0,12);
-const sw=fs.readFileSync(web+'sw.js','utf8').replace('__VERSION__',version);
-const manifest=JSON.stringify({name:'Crease',short_name:'Crease',description:'Live scoring, ratings and stats for club cricket.',start_url:'/app/',scope:'/app/',display:'standalone',orientation:'portrait',background_color:'#111314',theme_color:'#1f2624',icons:[{src:'/app/icon.png',sizes:'1024x1024',type:'image/png',purpose:'any'},{src:'/app/icon.png',sizes:'1024x1024',type:'image/png',purpose:'maskable'}]});
+const rawAppHTML=fs.readFileSync(web+'app.html','utf8').replace('/*__CHARTS_CSS__*/',()=>chartsCSS),icon=fs.readFileSync(root+'/BCC-AppIcon.png');
+const version=crypto.createHash('sha256').update(js+rawAppHTML).digest('hex').slice(0,12);
+const appHTML=rawAppHTML.replaceAll('__VERSION__',version);
+const sw=fs.readFileSync(web+'sw.js','utf8').replaceAll('__VERSION__',version);
+const manifest=JSON.stringify({name:'Crease',short_name:'Crease',description:'Live scoring, ratings and stats for club cricket.',start_url:'/app/',scope:'/app/',display:'standalone',orientation:'portrait',background_color:'#07110e',theme_color:'#0b2b20',icons:[{src:'/app/icon.png',sizes:'1024x1024',type:'image/png',purpose:'any'},{src:'/app/icon.png',sizes:'1024x1024',type:'image/png',purpose:'maskable'}]});
 fs.writeFileSync(root+'/backend/worker/webapp.mjs','export const version='+JSON.stringify(version)+';\nexport const html='+JSON.stringify(appHTML)+';\nexport const js='+JSON.stringify(js)+';\nexport const sw='+JSON.stringify(sw)+';\nexport const manifest='+JSON.stringify(manifest)+';\nexport const icon='+JSON.stringify(icon.toString('base64'))+';\n');
 console.log('Built web app '+version+' for /app/.');

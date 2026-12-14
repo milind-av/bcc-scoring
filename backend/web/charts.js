@@ -3,7 +3,8 @@
  * { team(id) -> {name, shortName, color}, teamName(id), name(playerID), winCurve(match) }. */
 const BCCCharts = (() => {
   let ctx;
-  const esc = v => String(v === undefined || v === null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  const esc = v => String(v === undefined || v === null ? '' : v).replace(/[&<>"']/g, c => ESC_MAP[c]);
   const fmt = (n, d) => Number.isFinite(n) ? n.toFixed(d) : '–';
   const oversText = legal => Math.floor(legal / 6) + '.' + legal % 6;
   const otherTeam = (m, id) => id === m.teamAID ? m.teamBID : m.teamAID;
@@ -65,20 +66,20 @@ const BCCCharts = (() => {
     if (!inns.length) return '';
     const N = m.oversLimit, traces = inns.map(inningsTrace), cols = seriesColors(m);
     const top = Math.max(20, ...traces.map(t => t.runs)), step = top > 150 ? 50 : top > 60 ? 20 : 10, yMax = Math.ceil(top / step) * step;
-    const W = 340, H = 200, L = 30, R = 58, T = 10, B = 24, pw = W - L - R, ph = H - T - B;
+    const W = 340, H = 200, L = 30, R = 10, T = 10, B = 24, pw = W - L - R, ph = H - T - B;
     const X = o => L + o / N * pw, Y = r => T + ph - r / yMax * ph, f1 = v => v.toFixed(1);
     let g = '';
     for (let r = 0; r <= yMax; r += step) g += '<line class="grid" x1="' + L + '" x2="' + (L + pw) + '" y1="' + f1(Y(r)) + '" y2="' + f1(Y(r)) + '"/><text class="axis" x="' + (L - 6) + '" y="' + f1(Y(r) + 3.5) + '" text-anchor="end">' + r + '</text>';
     const xs = N <= 10 ? 2 : 5;
     for (let o = 0; o <= N; o += xs) g += '<text class="axis" x="' + f1(X(o)) + '" y="' + (H - 6) + '" text-anchor="middle">' + o + '</text>';
     const short = i => (ctx.team(i.battingTeamID) || {}).shortName || ctx.teamName(i.battingTeamID);
-    // End labels only where they don't collide; the legend always names both lines.
-    const ends = traces.map(t => ({ x: X(t.legal / 6), y: Y(t.runs) })), clash = ends.length === 2 && Math.abs(ends[0].y - ends[1].y) < 14 && Math.abs(ends[0].x - ends[1].x) < 50;
+    const ends = traces.map(t => ({ x: X(t.legal / 6), y: Y(t.runs) }));
     const par = inns.length === 2 && N < DL.length ? dlPar(inns[1], N, traces[0].runs) : null;
     const lines = traces.map((t, k) => '<polyline class="s' + k + '" points="' + t.pts.map(p => f1(X(p[0])) + ',' + f1(Y(p[1]))).join(' ') + '"/>').join('') +
       (par ? '<polyline class="par" points="' + par.pts.map(p => f1(X(p[0])) + ',' + f1(Y(p[1]))).join(' ') + '"/>' : '');
     const dots = traces.map((t, k) => t.wickets.map(w => '<circle class="w s' + k + '" cx="' + f1(X(w.x)) + '" cy="' + f1(Y(w.y)) + '" r="4.5"><title>' + esc(ctx.name(w.id) + ' out · ' + w.score + ' (' + w.ball + ' ov)') + '</title></circle>').join('')).join('');
-    const labels = clash ? '' : traces.map((t, k) => '<text class="end" x="' + f1(ends[k].x + 6) + '" y="' + f1(ends[k].y + 4) + '">' + esc(short(inns[k])) + ' ' + t.runs + '/' + t.wk + '</text>').join('');
+    // Crisp end markers at each innings' finish (the legend right above shows full scores without eating right margin).
+    const labels = traces.map((t, k) => '<circle class="w s' + k + '" cx="' + f1(ends[k].x) + '" cy="' + f1(ends[k].y) + '" r="3.2"/>').join('');
     const vars = cols.map((c, k) => '--c' + k + ':' + c.light + ';--d' + k + ':' + c.dark).join(';');
     const legend = inns.map((i, k) => '<span class="ckey"><i class="s' + k + '"></i>' + esc(ctx.teamName(i.battingTeamID)) + ' <b>' + traces[k].runs + '/' + traces[k].wk + '</b> <span class="tiny">(' + oversText(traces[k].legal) + ' ov)</span></span>').join('') + '<span class="ckey"><i class="dot"></i>wicket</span>' + (par ? '<span class="ckey"><i class="par"></i>D/L par</span>' : '');
     const data = { N, inns: traces.map((t, k) => ({ name: short(inns[k]), live: m.status === 'live' && inns[k] === current(m), overs: t.overs, legal: t.legal, runs: t.runs, wk: t.wk, wickets: t.wickets.map(w => ({ over: w.over, who: ctx.name(w.id), score: w.score })) })), par: par && par.overs };
@@ -201,7 +202,7 @@ const BCCCharts = (() => {
     const vals = [pts[0].before].concat(pts.map(p => p.after)), N = n, now = vals[N], start = vals[0];
     const lo0 = Math.min(...vals), hi0 = Math.max(...vals), step = hi0 - lo0 > 24 ? 10 : 5;
     const lo = Math.floor(Math.min(lo0 - 1, base) / step) * step, hi = Math.ceil(Math.max(hi0 + 1, base) / step) * step;
-    const W = 340, H = 204, L = 30, R = 40, T = 26, B = 26, pw = W - L - R, ph = H - T - B;
+    const W = 340, H = 204, L = 30, R = 26, T = 26, B = 26, pw = W - L - R, ph = H - T - B;
     const X = k => L + (N ? k / N * pw : pw / 2), Y = v => T + ph - (v - lo) / (hi - lo) * ph, f1 = v => v.toFixed(1);
     const day = d => new Date(d * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
     let g = '<text class="axis strong" x="0" y="10">' + esc(o.label) + ' rating</text>';
@@ -233,26 +234,40 @@ const BCCCharts = (() => {
       '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(o.label + ' rating after each of ' + n + ' matches: now ' + r0(now) + ', started at ' + r0(start)) + '" data-chart="' + esc(JSON.stringify(data)) + '" data-geo="' + [L, pw, Math.max(N, 1)].join(',') + '">' + g + line + dots + labels + '<line class="cross" x1="0" x2="0" y1="' + T + '" y2="' + (T + ph) + '" visibility="hidden"/></svg>' +
       '<div class="readout tiny" aria-live="polite">Tap or hover a match to see how it changed the rating.</div>' + table + '</div>';
   }
-  // Worm readout: the score after the over under the pointer, and who fell in it.
+  // Worm & chart hover readout with WeakMap-cached parsed datasets (avoids JSON.parse on every pointermove pixel).
+  const hoverCache = new WeakMap();
+  function getHoverMeta(svg) {
+    let m = hoverCache.get(svg);
+    if (!m) {
+      const [L, pw, N] = svg.dataset.geo.split(',').map(Number);
+      m = { data: JSON.parse(svg.dataset.worm || svg.dataset.chart), L, pw, N, cross: svg.querySelector('.cross'), readout: svg.parentNode.querySelector('.readout'), lastKey: null };
+      hoverCache.set(svg, m);
+    }
+    return m;
+  }
   function wormHover(e) {
     const svg = e.target.closest && e.target.closest('svg[data-worm],svg[data-chart]');
     if (!svg) return;
-    const data = JSON.parse(svg.dataset.worm || svg.dataset.chart), [L, pw, N] = svg.dataset.geo.split(',').map(Number), box = svg.getBoundingClientRect(), vx = (e.clientX - box.left) / box.width * 340;
-    const cross = svg.querySelector('.cross'), readout = svg.parentNode.querySelector('.readout'), at = x => { cross.setAttribute('x1', L + x / N * pw); cross.setAttribute('x2', L + x / N * pw); cross.setAttribute('visibility', 'visible'); };
+    const meta = getHoverMeta(svg), { data, L, pw, N, cross, readout } = meta;
+    const box = svg.getBoundingClientRect(), vx = (e.clientX - box.left) / box.width * 340;
+    const at = x => { const px = L + x / N * pw; cross.setAttribute('x1', px); cross.setAttribute('x2', px); cross.setAttribute('visibility', 'visible'); };
     if (data.kind === 'career') {
-      const k = Math.max(0, Math.min(data.pts.length, Math.round((vx - L) / pw * N))); at(k);
+      const k = Math.max(0, Math.min(data.pts.length, Math.round((vx - L) / pw * N)));
+      if (meta.lastKey === k) return; meta.lastKey = k; at(k);
       if (!k) { readout.textContent = 'Start: every player begins at ' + Math.round(data.start) + '.'; return; }
       const p = data.pts[k - 1], d = p.after - p.before;
       readout.textContent = p.day + ' · ' + p.match + ' · ' + p.res + ' — ' + data.label + ' ' + Math.round(p.before) + ' → ' + Math.round(p.after) + ' (' + (d >= 0 ? '+' : '−') + Math.abs(d).toFixed(1) + ') · impact ' + p.impact.toFixed(1) + (p.line ? ' · ' + p.line : '');
       return;
     }
     if (data.kind === 'manhattan') {
-      const i = Math.max(0, Math.min(N - 1, Math.floor((vx - L) / pw * N))); at(i + 0.5);
+      const i = Math.max(0, Math.min(N - 1, Math.floor((vx - L) / pw * N)));
+      if (meta.lastKey === i) return; meta.lastKey = i; at(i + 0.5);
       readout.textContent = 'Over ' + (i + 1) + ': ' + data.inns.map(t => { const v = t.overs[i]; return t.name + ' ' + (v ? v.runs + (v.wk ? ' (' + v.wk + ' wkt' + (v.wk > 1 ? 's' : '') + ')' : '') : '–'); }).join(' · ');
       return;
     }
     if (data.kind === 'win') {
-      const x = Math.max(1, Math.min(N, Math.round((vx - L) / pw * N))), lastX = data.overs.length - 1; at(x);
+      const x = Math.max(1, Math.min(N, Math.round((vx - L) / pw * N))), lastX = data.overs.length - 1;
+      if (meta.lastKey === x) return; meta.lastKey = x; at(x);
       if (x > lastX && !data.done) { readout.textContent = 'Not bowled yet'; return; }
       const c = data.overs[Math.min(x, lastX)] || data.overs.slice(0, x + 1).filter(Boolean).pop();
       if (!c) { readout.textContent = 'Not bowled yet'; return; }
@@ -261,14 +276,14 @@ const BCCCharts = (() => {
       readout.textContent = label + ' (' + c.score + '): ' + data.first + ' ' + Math.round(c.p * 100) + '% · ' + data.chaser + ' ' + Math.round((1 - c.p) * 100) + '%';
       return;
     }
-    const o = Math.max(1, Math.min(N, Math.round((vx - L) / pw * N))); at(o);
+    const o = Math.max(1, Math.min(N, Math.round((vx - L) / pw * N)));
+    if (meta.lastKey === o) return; meta.lastKey = o; at(o);
     const parts = data.inns.map(t => {
       const end = t.overs[o], done = !end && Math.ceil(t.legal / 6) <= o;
       if (!end && (!done || (t.live && Math.ceil(t.legal / 6) < o))) return '';
       const score = end ? end.runs + '/' + end.wk : t.runs + '/' + t.wk + (t.live ? ' (now)' : ' (final)'), out = t.wickets.filter(w => w.over === o).map(w => w.who);
       return t.name + ' ' + score + (out.length ? ' · out: ' + out.join(', ') : '');
     }).filter(Boolean);
-    // The chase against its D/L par at that over (the runs that would tie if play stopped there).
     const p = data.par && data.par[o], chase = data.inns[1] && data.inns[1].overs[o];
     if (p !== undefined && p !== null && chase) parts.push('D/L par ' + p + ' (' + parGap(chase.runs, p) + ')');
     readout.textContent = 'After over ' + o + ': ' + (parts.join(' — ') || 'not reached');

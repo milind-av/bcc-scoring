@@ -596,5 +596,5 @@ function explanation_(impact, match, names, ratings) {
 
 function structuredClone_(value) { return JSON.parse(JSON.stringify(value)); }
 
-const ANALYTICS_VERSION = "018a2162";
+const ANALYTICS_VERSION = "054d65aa";
 export { BCC, ANALYTICS_VERSION, validateState_, validCheck_, validText_, validInteger_, validUnique_, validatePlayer_, validateTeam_, validateMatch_, publicMatch_, publicDelivery_, forRole_, constantEqual_, validID_, validToken_, fail_, season_, seasonStart_, seasonMatch_, seasonOrder_, impacts_, explanation_, winCurve_, preMatchChance_, ratingsBefore_ };
