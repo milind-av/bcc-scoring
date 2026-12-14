@@ -66,20 +66,20 @@ const BCCCharts = (() => {
     if (!inns.length) return '';
     const N = m.oversLimit, traces = inns.map(inningsTrace), cols = seriesColors(m);
     const top = Math.max(20, ...traces.map(t => t.runs)), step = top > 150 ? 50 : top > 60 ? 20 : 10, yMax = Math.ceil(top / step) * step;
-    const W = 340, H = 200, L = 30, R = 58, T = 10, B = 24, pw = W - L - R, ph = H - T - B;
+    const W = 340, H = 200, L = 30, R = 10, T = 10, B = 24, pw = W - L - R, ph = H - T - B;
     const X = o => L + o / N * pw, Y = r => T + ph - r / yMax * ph, f1 = v => v.toFixed(1);
     let g = '';
     for (let r = 0; r <= yMax; r += step) g += '<line class="grid" x1="' + L + '" x2="' + (L + pw) + '" y1="' + f1(Y(r)) + '" y2="' + f1(Y(r)) + '"/><text class="axis" x="' + (L - 6) + '" y="' + f1(Y(r) + 3.5) + '" text-anchor="end">' + r + '</text>';
     const xs = N <= 10 ? 2 : 5;
     for (let o = 0; o <= N; o += xs) g += '<text class="axis" x="' + f1(X(o)) + '" y="' + (H - 6) + '" text-anchor="middle">' + o + '</text>';
     const short = i => (ctx.team(i.battingTeamID) || {}).shortName || ctx.teamName(i.battingTeamID);
-    // End labels only where they don't collide; the legend always names both lines.
-    const ends = traces.map(t => ({ x: X(t.legal / 6), y: Y(t.runs) })), clash = ends.length === 2 && Math.abs(ends[0].y - ends[1].y) < 14 && Math.abs(ends[0].x - ends[1].x) < 50;
+    const ends = traces.map(t => ({ x: X(t.legal / 6), y: Y(t.runs) }));
     const par = inns.length === 2 && N < DL.length ? dlPar(inns[1], N, traces[0].runs) : null;
     const lines = traces.map((t, k) => '<polyline class="s' + k + '" points="' + t.pts.map(p => f1(X(p[0])) + ',' + f1(Y(p[1]))).join(' ') + '"/>').join('') +
       (par ? '<polyline class="par" points="' + par.pts.map(p => f1(X(p[0])) + ',' + f1(Y(p[1]))).join(' ') + '"/>' : '');
     const dots = traces.map((t, k) => t.wickets.map(w => '<circle class="w s' + k + '" cx="' + f1(X(w.x)) + '" cy="' + f1(Y(w.y)) + '" r="4.5"><title>' + esc(ctx.name(w.id) + ' out · ' + w.score + ' (' + w.ball + ' ov)') + '</title></circle>').join('')).join('');
-    const labels = clash ? '' : traces.map((t, k) => '<text class="end" x="' + f1(ends[k].x + 6) + '" y="' + f1(ends[k].y + 4) + '">' + esc(short(inns[k])) + ' ' + t.runs + '/' + t.wk + '</text>').join('');
+    // Crisp end markers at each innings' finish (the legend right above shows full scores without eating right margin).
+    const labels = traces.map((t, k) => '<circle class="w s' + k + '" cx="' + f1(ends[k].x) + '" cy="' + f1(ends[k].y) + '" r="3.2"/>').join('');
     const vars = cols.map((c, k) => '--c' + k + ':' + c.light + ';--d' + k + ':' + c.dark).join(';');
     const legend = inns.map((i, k) => '<span class="ckey"><i class="s' + k + '"></i>' + esc(ctx.teamName(i.battingTeamID)) + ' <b>' + traces[k].runs + '/' + traces[k].wk + '</b> <span class="tiny">(' + oversText(traces[k].legal) + ' ov)</span></span>').join('') + '<span class="ckey"><i class="dot"></i>wicket</span>' + (par ? '<span class="ckey"><i class="par"></i>D/L par</span>' : '');
     const data = { N, inns: traces.map((t, k) => ({ name: short(inns[k]), live: m.status === 'live' && inns[k] === current(m), overs: t.overs, legal: t.legal, runs: t.runs, wk: t.wk, wickets: t.wickets.map(w => ({ over: w.over, who: ctx.name(w.id), score: w.score })) })), par: par && par.overs };
@@ -202,7 +202,7 @@ const BCCCharts = (() => {
     const vals = [pts[0].before].concat(pts.map(p => p.after)), N = n, now = vals[N], start = vals[0];
     const lo0 = Math.min(...vals), hi0 = Math.max(...vals), step = hi0 - lo0 > 24 ? 10 : 5;
     const lo = Math.floor(Math.min(lo0 - 1, base) / step) * step, hi = Math.ceil(Math.max(hi0 + 1, base) / step) * step;
-    const W = 340, H = 204, L = 30, R = 40, T = 26, B = 26, pw = W - L - R, ph = H - T - B;
+    const W = 340, H = 204, L = 30, R = 26, T = 26, B = 26, pw = W - L - R, ph = H - T - B;
     const X = k => L + (N ? k / N * pw : pw / 2), Y = v => T + ph - (v - lo) / (hi - lo) * ph, f1 = v => v.toFixed(1);
     const day = d => new Date(d * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
     let g = '<text class="axis strong" x="0" y="10">' + esc(o.label) + ' rating</text>';
